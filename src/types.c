@@ -24,6 +24,7 @@ uint32_t arhi_format_pixel_size(ArhiFormat format)
     case ARHI_FORMAT_B8G8R8A8_UNORM:
     case ARHI_FORMAT_B8G8R8A8_SRGB:
     case ARHI_FORMAT_R32_FLOAT:
+    case ARHI_FORMAT_D32_FLOAT:
         return 4;
     case ARHI_FORMAT_R32G32_FLOAT:
         return 8;
@@ -47,7 +48,10 @@ uint32_t arhi_vertex_format_size(ArhiVertexFormat format)
     case ARHI_VERTEX_FORMAT_FLOAT3:
         return 12;
     case ARHI_VERTEX_FORMAT_FLOAT4:
+    case ARHI_VERTEX_FORMAT_UINT4:
         return 16;
+    case ARHI_VERTEX_FORMAT_UNORM8_4:
+        return 4;
     default:
         return 0;
     }

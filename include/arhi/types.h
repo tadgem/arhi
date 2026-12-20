@@ -37,6 +37,7 @@ typedef enum ArhiFormat {
     ARHI_FORMAT_R32G32B32_FLOAT,
     ARHI_FORMAT_R32G32_FLOAT,
     ARHI_FORMAT_R32_FLOAT,
+    ARHI_FORMAT_D32_FLOAT,
 } ArhiFormat;
 
 // Bytes per pixel for the given format (0 for ARHI_FORMAT_UNDEFINED).
@@ -56,7 +57,30 @@ typedef enum ArhiVertexFormat {
     ARHI_VERTEX_FORMAT_FLOAT2,
     ARHI_VERTEX_FORMAT_FLOAT3,
     ARHI_VERTEX_FORMAT_FLOAT4,
+    ARHI_VERTEX_FORMAT_UINT4,
+    ARHI_VERTEX_FORMAT_UNORM8_4,
 } ArhiVertexFormat;
+
+typedef enum ArhiVertexStepMode {
+    ARHI_VERTEX_STEP_MODE_VERTEX = 0,
+    ARHI_VERTEX_STEP_MODE_INSTANCE,
+} ArhiVertexStepMode;
+
+typedef enum ArhiTextureViewDimension {
+    ARHI_TEXTURE_VIEW_DIMENSION_2D = 0,
+    ARHI_TEXTURE_VIEW_DIMENSION_2D_ARRAY,
+} ArhiTextureViewDimension;
+
+typedef enum ArhiCompareOp {
+    ARHI_COMPARE_OP_LESS = 0,
+    ARHI_COMPARE_OP_LESS_EQUAL,
+    ARHI_COMPARE_OP_EQUAL,
+    ARHI_COMPARE_OP_GREATER,
+    ARHI_COMPARE_OP_GREATER_EQUAL,
+    ARHI_COMPARE_OP_NOT_EQUAL,
+    ARHI_COMPARE_OP_ALWAYS,
+    ARHI_COMPARE_OP_NEVER,
+} ArhiCompareOp;
 
 // Bytes per vertex attribute element (0 for unknown formats).
 uint32_t arhi_vertex_format_size(ArhiVertexFormat format);
@@ -93,6 +117,7 @@ typedef enum ArhiBindingType {
     ARHI_BINDING_TYPE_SAMPLER,
     ARHI_BINDING_TYPE_STORAGE_TEXTURE,
     ARHI_BINDING_TYPE_ACCELERATION_STRUCTURE,
+    ARHI_BINDING_TYPE_READONLY_STORAGE_BUFFER,
 } ArhiBindingType;
 
 typedef enum ArhiLoadOp {

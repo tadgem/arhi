@@ -65,11 +65,18 @@ static WGPUTextureFormat wgpu_to_format(ArhiFormat format)
         return WGPUTextureFormat_RG32Float;
     case ARHI_FORMAT_R32_FLOAT:
         return WGPUTextureFormat_R32Float;
+    case ARHI_FORMAT_D32_FLOAT:
+        return WGPUTextureFormat_Depth32Float;
     case ARHI_FORMAT_R32G32B32_FLOAT:
     case ARHI_FORMAT_UNDEFINED:
     default:
         return WGPUTextureFormat_Undefined;
     }
+}
+
+static bool wgpu_is_depth_format(ArhiFormat format)
+{
+    return format == ARHI_FORMAT_D32_FLOAT;
 }
 
 static ArhiFormat wgpu_from_format(WGPUTextureFormat format)
@@ -89,6 +96,8 @@ static ArhiFormat wgpu_from_format(WGPUTextureFormat format)
         return ARHI_FORMAT_R32G32_FLOAT;
     case WGPUTextureFormat_R32Float:
         return ARHI_FORMAT_R32_FLOAT;
+    case WGPUTextureFormat_Depth32Float:
+        return ARHI_FORMAT_D32_FLOAT;
     default:
         return ARHI_FORMAT_UNDEFINED;
     }
@@ -105,8 +114,35 @@ static WGPUVertexFormat wgpu_to_vertex_format(ArhiVertexFormat format)
         return WGPUVertexFormat_Float32x3;
     case ARHI_VERTEX_FORMAT_FLOAT4:
         return WGPUVertexFormat_Float32x4;
+    case ARHI_VERTEX_FORMAT_UINT4:
+        return WGPUVertexFormat_Uint32x4;
+    case ARHI_VERTEX_FORMAT_UNORM8_4:
+        return WGPUVertexFormat_Unorm8x4;
     default:
         return WGPUVertexFormat_Float32;
+    }
+}
+
+static WGPUCompareFunction wgpu_to_compare_op(ArhiCompareOp op)
+{
+    switch (op) {
+    case ARHI_COMPARE_OP_LESS:
+        return WGPUCompareFunction_Less;
+    case ARHI_COMPARE_OP_LESS_EQUAL:
+        return WGPUCompareFunction_LessEqual;
+    case ARHI_COMPARE_OP_EQUAL:
+        return WGPUCompareFunction_Equal;
+    case ARHI_COMPARE_OP_GREATER:
+        return WGPUCompareFunction_Greater;
+    case ARHI_COMPARE_OP_GREATER_EQUAL:
+        return WGPUCompareFunction_GreaterEqual;
+    case ARHI_COMPARE_OP_NOT_EQUAL:
+        return WGPUCompareFunction_NotEqual;
+    case ARHI_COMPARE_OP_ALWAYS:
+        return WGPUCompareFunction_Always;
+    case ARHI_COMPARE_OP_NEVER:
+    default:
+        return WGPUCompareFunction_Never;
     }
 }
 
@@ -322,6 +358,8 @@ typedef struct wgpu_texture_slot {
     ArhiFormat format;
     uint32_t width;
     uint32_t height;
+    uint32_t mipLevels;
+    uint32_t arrayLayers;
     uint32_t usage;
     uint64_t accountedSize;
     bool owned;
@@ -455,6 +493,8 @@ static ArhiTexture wgpu_create_texture(wgpu_device* device, const ArhiTextureDes
 static void wgpu_destroy_texture(wgpu_device* device, ArhiTexture texture);
 static void wgpu_update_texture(wgpu_device* device, ArhiTexture texture, const void* data,
                                 uint64_t rowPitchBytes);
+static void wgpu_update_texture_layer(wgpu_device* device, ArhiTexture texture, uint32_t layer,
+                                      uint32_t mipLevel, const void* data, uint64_t rowPitchBytes);
 static ArhiTextureView wgpu_create_texture_view(wgpu_device* device, ArhiTexture texture);
 static void wgpu_destroy_texture_view(wgpu_device* device, ArhiTextureView view);
 static ArhiSampler wgpu_create_sampler(wgpu_device* device, const ArhiSamplerDesc* desc);
@@ -500,6 +540,9 @@ static ArhiTexture wgpu_public_create_texture(ArhiDevice* device, const ArhiText
 static void wgpu_public_destroy_texture(ArhiDevice* device, ArhiTexture texture);
 static void wgpu_public_update_texture(ArhiDevice* device, ArhiTexture texture, const void* data,
                                        uint64_t rowPitchBytes);
+static void wgpu_public_update_texture_layer(ArhiDevice* device, ArhiTexture texture, uint32_t layer,
+                                             uint32_t mipLevel, const void* data,
+                                             uint64_t rowPitchBytes);
 static ArhiTextureView wgpu_public_create_texture_view(ArhiDevice* device, ArhiTexture texture);
 static void wgpu_public_destroy_texture_view(ArhiDevice* device, ArhiTextureView view);
 static ArhiSampler wgpu_public_create_sampler(ArhiDevice* device, const ArhiSamplerDesc* desc);
@@ -564,9 +607,31 @@ static void wgpu_public_begin_render_pass(ArhiCommandEncoder* encoder, const Arh
     attachment.clearValue.b = (double)desc->clearColor[2];
     attachment.clearValue.a = (double)desc->clearColor[3];
 
+    WGPURenderPassDepthStencilAttachment depthAttachment = WGPU_RENDER_PASS_DEPTH_STENCIL_ATTACHMENT_INIT;
+    bool hasDepth = false;
+    if (arhi_handle_valid(desc->depthTarget)) {
+        wgpu_texture_view_slot* depthView =
+            ARHI_SLOT_GET(self->device->textureViews, wgpu_texture_view_slot, desc->depthTarget);
+        if (depthView == NULL) {
+            ARHI_LOG_ERROR("webgpu", "beginRenderPass: invalid depth target view");
+            return;
+        }
+        depthAttachment.view = depthView->view;
+        depthAttachment.depthLoadOp =
+            desc->depthLoadOp == ARHI_LOAD_OP_CLEAR ? WGPULoadOp_Clear : WGPULoadOp_Load;
+        depthAttachment.depthStoreOp =
+            desc->depthStoreOp == ARHI_STORE_OP_DISCARD ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
+        depthAttachment.depthClearValue = (double)desc->depthClearValue;
+        depthAttachment.depthReadOnly = WGPU_FALSE;
+        depthAttachment.stencilLoadOp = WGPULoadOp_Undefined;
+        depthAttachment.stencilStoreOp = WGPUStoreOp_Undefined;
+        hasDepth = true;
+    }
+
     WGPURenderPassDescriptor renderPassDesc = WGPU_RENDER_PASS_DESCRIPTOR_INIT;
     renderPassDesc.colorAttachmentCount = 1;
     renderPassDesc.colorAttachments = &attachment;
+    renderPassDesc.depthStencilAttachment = hasDepth ? &depthAttachment : NULL;
     self->renderPass = wgpuCommandEncoderBeginRenderPass(self->encoder, &renderPassDesc);
     if (self->renderPass == NULL) {
         ARHI_LOG_ERROR("webgpu", "failed to begin render pass");
@@ -582,6 +647,23 @@ static void wgpu_public_end_render_pass(ArhiCommandEncoder* encoder)
     wgpuRenderPassEncoderEnd(self->renderPass);
     wgpuRenderPassEncoderRelease(self->renderPass);
     self->renderPass = NULL;
+}
+
+static void wgpu_public_set_scissor(ArhiCommandEncoder* encoder, int32_t x, int32_t y,
+                                    uint32_t width, uint32_t height)
+{
+    wgpu_command_encoder* self = (wgpu_command_encoder*)encoder;
+    if (self->renderPass == NULL) {
+        ARHI_LOG_ERROR("webgpu", "setScissor called outside of a render pass");
+        return;
+    }
+    if (x < 0) {
+        x = 0;
+    }
+    if (y < 0) {
+        y = 0;
+    }
+    wgpuRenderPassEncoderSetScissorRect(self->renderPass, (uint32_t)x, (uint32_t)y, width, height);
 }
 
 static void wgpu_public_set_pipeline(ArhiCommandEncoder* encoder, ArhiPipeline pipeline)
@@ -737,6 +819,7 @@ static void wgpu_public_trace_rays(ArhiCommandEncoder* encoder, ArhiRayTracingPi
 static const ArhiCommandEncoderVtable wgpu_command_encoder_vtable = {
     wgpu_public_begin_render_pass,
     wgpu_public_end_render_pass,
+    wgpu_public_set_scissor,
     wgpu_public_set_pipeline,
     wgpu_public_set_bind_group,
     wgpu_public_set_vertex_buffer,
@@ -1211,18 +1294,21 @@ static ArhiTexture wgpu_create_texture(wgpu_device* device, const ArhiTextureDes
     textureDesc.label = wgpu_make_string_view(desc->label);
     textureDesc.usage = wgpu_to_texture_usage(desc->usage);
     textureDesc.dimension = WGPUTextureDimension_2D;
+    const uint32_t mipLevels = desc->mipLevels == 0 ? 1u : desc->mipLevels;
+    const uint32_t arrayLayers = desc->arrayLayers == 0 ? 1u : desc->arrayLayers;
     textureDesc.size.width = desc->width;
     textureDesc.size.height = desc->height;
-    textureDesc.size.depthOrArrayLayers = 1;
+    textureDesc.size.depthOrArrayLayers = arrayLayers;
     textureDesc.format = format;
-    textureDesc.mipLevelCount = 1;
+    textureDesc.mipLevelCount = mipLevels;
     textureDesc.sampleCount = 1;
     WGPUTexture texture = wgpuDeviceCreateTexture(device->deviceHandle, &textureDesc);
     if (texture == NULL) {
         ARHI_LOG_ERROR("webgpu", "wgpuDeviceCreateTexture failed");
         return ARHI_HANDLE_INVALID;
     }
-    const uint64_t bytes = (uint64_t)desc->width * desc->height * arhi_format_pixel_size(desc->format);
+    const uint64_t bytes = (uint64_t)desc->width * desc->height * arhi_format_pixel_size(desc->format) *
+                           (uint64_t)mipLevels * (uint64_t)arrayLayers;
     const uint64_t accounted = wgpu_allocator_record_allocation(device->allocator, bytes, 4);
     const uint32_t id = arhi_slot_array_acquire(&device->textures, sizeof(wgpu_texture_slot));
     wgpu_texture_slot* slot = ARHI_SLOT_GET(device->textures, wgpu_texture_slot, id);
@@ -1237,6 +1323,8 @@ static ArhiTexture wgpu_create_texture(wgpu_device* device, const ArhiTextureDes
     slot->format = desc->format;
     slot->width = desc->width;
     slot->height = desc->height;
+    slot->mipLevels = mipLevels;
+    slot->arrayLayers = arrayLayers;
     slot->usage = desc->usage;
     slot->accountedSize = accounted;
     slot->owned = true;
@@ -1261,8 +1349,8 @@ static void wgpu_destroy_texture(wgpu_device* device, ArhiTexture texture)
     slot->accountedSize = 0;
 }
 
-static void wgpu_update_texture(wgpu_device* device, ArhiTexture texture, const void* data,
-                                uint64_t rowPitchBytes)
+static void wgpu_update_texture_layer(wgpu_device* device, ArhiTexture texture, uint32_t layer,
+                                      uint32_t mipLevel, const void* data, uint64_t rowPitchBytes)
 {
     wgpu_texture_slot* slot = ARHI_SLOT_GET(device->textures, wgpu_texture_slot, texture);
     if (slot == NULL) {
@@ -1274,7 +1362,7 @@ static void wgpu_update_texture(wgpu_device* device, ArhiTexture texture, const 
         return;
     }
     const uint32_t pixelSize = arhi_format_pixel_size(slot->format);
-    if (pixelSize == 0) {
+    if (pixelSize == 0 || wgpu_is_depth_format(slot->format)) {
         ARHI_LOG_ERROR("webgpu", "updateTexture: unsupported texture format");
         return;
     }
@@ -1282,7 +1370,13 @@ static void wgpu_update_texture(wgpu_device* device, ArhiTexture texture, const 
         ARHI_LOG_ERROR("webgpu", "updateTexture: texture was not created with TextureUsage::CopyDst");
         return;
     }
-    const uint64_t tightRowPitch = (uint64_t)slot->width * pixelSize;
+    if (layer >= slot->arrayLayers || mipLevel >= slot->mipLevels) {
+        ARHI_LOG_ERROR("webgpu", "updateTexture: layer %u / mip %u out of range", layer, mipLevel);
+        return;
+    }
+    const uint32_t mipWidth = slot->width >> mipLevel > 0 ? slot->width >> mipLevel : 1u;
+    const uint32_t mipHeight = slot->height >> mipLevel > 0 ? slot->height >> mipLevel : 1u;
+    const uint64_t tightRowPitch = (uint64_t)mipWidth * pixelSize;
     const uint64_t rowPitch = rowPitchBytes == 0 ? tightRowPitch : rowPitchBytes;
     if (rowPitch < tightRowPitch) {
         ARHI_LOG_ERROR("webgpu", "updateTexture: row pitch %llu is smaller than tight row pitch %llu",
@@ -1291,36 +1385,42 @@ static void wgpu_update_texture(wgpu_device* device, ArhiTexture texture, const 
     }
 
     const uint64_t alignedRowPitch = align_up(tightRowPitch, 256);
-    const size_t stagingSize = (size_t)alignedRowPitch * slot->height;
+    const size_t stagingSize = (size_t)alignedRowPitch * mipHeight;
     uint8_t* staging = calloc(stagingSize, 1);
     if (staging == NULL) {
         ARHI_LOG_ERROR("webgpu", "updateTexture: out of memory");
         return;
     }
     const uint8_t* source = (const uint8_t*)data;
-    for (uint32_t y = 0; y < slot->height; ++y) {
+    for (uint32_t y = 0; y < mipHeight; ++y) {
         memcpy(staging + (size_t)y * alignedRowPitch, source + (size_t)y * rowPitch, (size_t)tightRowPitch);
     }
 
     WGPUTexelCopyTextureInfo destination = WGPU_TEXEL_COPY_TEXTURE_INFO_INIT;
     destination.texture = slot->texture;
-    destination.mipLevel = 0;
-    destination.origin = (WGPUOrigin3D) { 0, 0, 0 };
+    destination.mipLevel = mipLevel;
+    destination.origin = (WGPUOrigin3D) { 0, 0, layer };
     destination.aspect = WGPUTextureAspect_All;
 
     WGPUTexelCopyBufferLayout layout;
     memset(&layout, 0, sizeof(layout));
     layout.bytesPerRow = (uint32_t)alignedRowPitch;
-    layout.rowsPerImage = slot->height;
+    layout.rowsPerImage = mipHeight;
 
     WGPUExtent3D writeSize = WGPU_EXTENT_3D_INIT;
-    writeSize.width = slot->width;
-    writeSize.height = slot->height;
+    writeSize.width = mipWidth;
+    writeSize.height = mipHeight;
     writeSize.depthOrArrayLayers = 1;
 
     wgpuQueueWriteTexture(device->queue, &destination, staging, stagingSize, &layout, &writeSize);
     wgpu_allocator_record_upload(device->allocator, stagingSize);
     free(staging);
+}
+
+static void wgpu_update_texture(wgpu_device* device, ArhiTexture texture, const void* data,
+                                uint64_t rowPitchBytes)
+{
+    wgpu_update_texture_layer(device, texture, 0, 0, data, rowPitchBytes);
 }
 
 static ArhiTextureView wgpu_create_texture_view(wgpu_device* device, ArhiTexture texture)
@@ -1334,11 +1434,12 @@ static ArhiTextureView wgpu_create_texture_view(wgpu_device* device, ArhiTexture
     viewDesc.format = textureSlot->format == ARHI_FORMAT_UNDEFINED
                          ? WGPUTextureFormat_Undefined
                          : wgpu_to_format(textureSlot->format);
-    viewDesc.dimension = WGPUTextureViewDimension_2D;
+    viewDesc.dimension = textureSlot->arrayLayers > 1 ? WGPUTextureViewDimension_2DArray
+                                                      : WGPUTextureViewDimension_2D;
     viewDesc.baseMipLevel = 0;
-    viewDesc.mipLevelCount = 1;
+    viewDesc.mipLevelCount = textureSlot->mipLevels;
     viewDesc.baseArrayLayer = 0;
-    viewDesc.arrayLayerCount = 1;
+    viewDesc.arrayLayerCount = textureSlot->arrayLayers;
     viewDesc.aspect = WGPUTextureAspect_All;
     WGPUTextureView view = wgpuTextureCreateView(textureSlot->texture, &viewDesc);
     if (view == NULL) {
@@ -1382,7 +1483,8 @@ static ArhiSampler wgpu_create_sampler(wgpu_device* device, const ArhiSamplerDes
     const WGPUFilterMode filter = desc->linear ? WGPUFilterMode_Linear : WGPUFilterMode_Nearest;
     samplerDesc.magFilter = filter;
     samplerDesc.minFilter = filter;
-    samplerDesc.mipmapFilter = WGPUMipmapFilterMode_Nearest;
+    samplerDesc.mipmapFilter =
+        desc->linear ? WGPUMipmapFilterMode_Linear : WGPUMipmapFilterMode_Nearest;
     samplerDesc.lodMinClamp = 0.0f;
     samplerDesc.lodMaxClamp = 32.0f;
     samplerDesc.compare = WGPUCompareFunction_Undefined;
@@ -1512,6 +1614,11 @@ static ArhiBindGroupLayout wgpu_create_bind_group_layout(wgpu_device* device,
             wgpuEntry.buffer.hasDynamicOffset = WGPU_FALSE;
             wgpuEntry.buffer.minBindingSize = 0;
             break;
+        case ARHI_BINDING_TYPE_READONLY_STORAGE_BUFFER:
+            wgpuEntry.buffer.type = WGPUBufferBindingType_ReadOnlyStorage;
+            wgpuEntry.buffer.hasDynamicOffset = WGPU_FALSE;
+            wgpuEntry.buffer.minBindingSize = 0;
+            break;
         case ARHI_BINDING_TYPE_SAMPLED_TEXTURE: {
             const WGPUTextureFormat format = wgpu_to_format(entry->format);
             const bool unfilterable = (format == WGPUTextureFormat_RGBA32Float ||
@@ -1519,7 +1626,10 @@ static ArhiBindGroupLayout wgpu_create_bind_group_layout(wgpu_device* device,
                                        format == WGPUTextureFormat_R32Float);
             wgpuEntry.texture.sampleType =
                 unfilterable ? WGPUTextureSampleType_UnfilterableFloat : WGPUTextureSampleType_Float;
-            wgpuEntry.texture.viewDimension = WGPUTextureViewDimension_2D;
+            wgpuEntry.texture.viewDimension =
+                entry->textureViewDimension == ARHI_TEXTURE_VIEW_DIMENSION_2D_ARRAY
+                    ? WGPUTextureViewDimension_2DArray
+                    : WGPUTextureViewDimension_2D;
             wgpuEntry.texture.multisampled = WGPU_FALSE;
             break;
         }
@@ -1531,7 +1641,10 @@ static ArhiBindGroupLayout wgpu_create_bind_group_layout(wgpu_device* device,
             const WGPUTextureFormat format = wgpu_to_format(entry->format);
             wgpuEntry.storageTexture.format =
                 format == WGPUTextureFormat_Undefined ? WGPUTextureFormat_RGBA8Unorm : format;
-            wgpuEntry.storageTexture.viewDimension = WGPUTextureViewDimension_2D;
+            wgpuEntry.storageTexture.viewDimension =
+                entry->textureViewDimension == ARHI_TEXTURE_VIEW_DIMENSION_2D_ARRAY
+                    ? WGPUTextureViewDimension_2DArray
+                    : WGPUTextureViewDimension_2D;
             break;
         }
         case ARHI_BINDING_TYPE_ACCELERATION_STRUCTURE:
@@ -1705,7 +1818,9 @@ static ArhiPipeline wgpu_create_render_pipeline(wgpu_device* device, const ArhiR
             attributes[attributeOffset + a] = wgpuAttribute;
         }
         WGPUVertexBufferLayout layout = WGPU_VERTEX_BUFFER_LAYOUT_INIT;
-        layout.stepMode = WGPUVertexStepMode_Vertex;
+        layout.stepMode = input->stepMode == ARHI_VERTEX_STEP_MODE_INSTANCE
+                              ? WGPUVertexStepMode_Instance
+                              : WGPUVertexStepMode_Vertex;
         layout.arrayStride = input->stride;
         layout.attributeCount = input->attributeCount;
         layout.attributes = input->attributeCount > 0 ? &attributes[attributeOffset] : NULL;
@@ -1751,12 +1866,32 @@ static ArhiPipeline wgpu_create_render_pipeline(wgpu_device* device, const ArhiR
     fragmentState.targetCount = 1;
     fragmentState.targets = &targetState;
 
+    WGPUDepthStencilState depthStencilState = WGPU_DEPTH_STENCIL_STATE_INIT;
+    if (desc->depthFormat != ARHI_FORMAT_UNDEFINED) {
+        depthStencilState.format = wgpu_to_format(desc->depthFormat);
+        depthStencilState.depthWriteEnabled =
+            desc->depthWrite ? WGPUOptionalBool_True : WGPUOptionalBool_False;
+        depthStencilState.depthCompare =
+            wgpu_to_compare_op(desc->depthTest ? desc->depthCompare : ARHI_COMPARE_OP_ALWAYS);
+        depthStencilState.stencilFront.compare = WGPUCompareFunction_Always;
+        depthStencilState.stencilFront.failOp = WGPUStencilOperation_Keep;
+        depthStencilState.stencilFront.depthFailOp = WGPUStencilOperation_Keep;
+        depthStencilState.stencilFront.passOp = WGPUStencilOperation_Keep;
+        depthStencilState.stencilBack.compare = WGPUCompareFunction_Always;
+        depthStencilState.stencilBack.failOp = WGPUStencilOperation_Keep;
+        depthStencilState.stencilBack.depthFailOp = WGPUStencilOperation_Keep;
+        depthStencilState.stencilBack.passOp = WGPUStencilOperation_Keep;
+        depthStencilState.stencilReadMask = 0xFFu;
+        depthStencilState.stencilWriteMask = 0xFFu;
+    }
+
     WGPURenderPipelineDescriptor pipelineDesc = WGPU_RENDER_PIPELINE_DESCRIPTOR_INIT;
     pipelineDesc.label = wgpu_make_string_view(desc->label);
     pipelineDesc.layout = layoutSlot->layout;
     pipelineDesc.vertex = vertexState;
     pipelineDesc.primitive = primitiveState;
-    pipelineDesc.depthStencil = NULL;
+    pipelineDesc.depthStencil =
+        desc->depthFormat != ARHI_FORMAT_UNDEFINED ? &depthStencilState : NULL;
     pipelineDesc.multisample = multisampleState;
     pipelineDesc.fragment = &fragmentState;
 
@@ -1873,7 +2008,8 @@ static ArhiBindGroup wgpu_create_bind_group(wgpu_device* device, const ArhiBindG
         wgpuEntry.binding = entry->binding;
         switch (layoutEntry->type) {
         case ARHI_BINDING_TYPE_UNIFORM_BUFFER:
-        case ARHI_BINDING_TYPE_STORAGE_BUFFER: {
+        case ARHI_BINDING_TYPE_STORAGE_BUFFER:
+        case ARHI_BINDING_TYPE_READONLY_STORAGE_BUFFER: {
             wgpu_buffer_slot* bufferSlot =
                 ARHI_SLOT_GET(device->buffers, wgpu_buffer_slot, entry->resource.buffer);
             if (bufferSlot == NULL) {
@@ -2534,6 +2670,13 @@ static void wgpu_public_update_texture(ArhiDevice* device, ArhiTexture texture, 
     wgpu_update_texture((wgpu_device*)device, texture, data, rowPitchBytes);
 }
 
+static void wgpu_public_update_texture_layer(ArhiDevice* device, ArhiTexture texture, uint32_t layer,
+                                             uint32_t mipLevel, const void* data,
+                                             uint64_t rowPitchBytes)
+{
+    wgpu_update_texture_layer((wgpu_device*)device, texture, layer, mipLevel, data, rowPitchBytes);
+}
+
 static ArhiTextureView wgpu_public_create_texture_view(ArhiDevice* device, ArhiTexture texture)
 {
     return wgpu_create_texture_view((wgpu_device*)device, texture);
@@ -2676,6 +2819,7 @@ static const ArhiDeviceVtable wgpu_device_vtable = {
     wgpu_public_create_texture,
     wgpu_public_destroy_texture,
     wgpu_public_update_texture,
+    wgpu_public_update_texture_layer,
     wgpu_public_create_texture_view,
     wgpu_public_destroy_texture_view,
     wgpu_public_create_sampler,

@@ -53,7 +53,9 @@ typedef struct ArhiTextureDesc {
     uint32_t width;
     uint32_t height;
     ArhiFormat format;
-    uint32_t usage; // ARHI_TEXTURE_USAGE_* mask
+    uint32_t usage;       // ARHI_TEXTURE_USAGE_* mask
+    uint32_t mipLevels;   // 0 or 1 selects a single mip level
+    uint32_t arrayLayers; // 0 or 1 selects a single array layer
 } ArhiTextureDesc;
 
 typedef struct ArhiSamplerDesc {
@@ -72,6 +74,7 @@ typedef struct ArhiVertexBufferLayout {
     uint32_t stride;
     const ArhiVertexAttribute* attributes;
     uint32_t attributeCount;
+    ArhiVertexStepMode stepMode;
 } ArhiVertexBufferLayout;
 
 typedef struct ArhiColorTargetState {
@@ -89,6 +92,10 @@ typedef struct ArhiRenderPipelineDesc {
     ArhiCullMode cullMode;
     ArhiColorTargetState colorTarget;
     ArhiPipelineLayout layout;
+    ArhiFormat depthFormat; // ARHI_FORMAT_UNDEFINED disables depth testing
+    bool depthTest;
+    bool depthWrite;
+    ArhiCompareOp depthCompare;
 } ArhiRenderPipelineDesc;
 
 typedef struct ArhiComputePipelineDesc {
@@ -110,9 +117,10 @@ typedef struct ArhiBindGroupLayoutEntry {
     uint32_t binding;
     uint32_t visibility; // ARHI_SHADER_STAGE_* mask
     ArhiBindingType type;
-    // Used for SampledTexture (for WebGPU sample type selection) and
-    // StorageTexture (texture format).
+    // Used for SampledTexture (sample type/view dimension selection) and
+    // StorageTexture (texture format/view dimension).
     ArhiFormat format;
+    ArhiTextureViewDimension textureViewDimension;
 } ArhiBindGroupLayoutEntry;
 
 typedef struct ArhiBindGroupLayoutDesc {
@@ -195,6 +203,10 @@ typedef struct ArhiRenderPassDesc {
     ArhiLoadOp colorLoadOp;
     ArhiStoreOp colorStoreOp;
     float clearColor[4]; // e.g. {0, 0, 0, 1}
+    ArhiTextureView depthTarget; // ARHI_HANDLE_INVALID for no depth attachment
+    ArhiLoadOp depthLoadOp;
+    ArhiStoreOp depthStoreOp;
+    float depthClearValue;
 } ArhiRenderPassDesc;
 
 // ---------------------------------------------------------------------------
@@ -209,6 +221,8 @@ typedef struct ArhiCommandEncoder ArhiCommandEncoder;
 typedef struct ArhiCommandEncoderVtable {
     void (*begin_render_pass)(ArhiCommandEncoder* encoder, const ArhiRenderPassDesc* desc);
     void (*end_render_pass)(ArhiCommandEncoder* encoder);
+    void (*set_scissor)(ArhiCommandEncoder* encoder, int32_t x, int32_t y, uint32_t width,
+                        uint32_t height);
 
     void (*set_pipeline)(ArhiCommandEncoder* encoder, ArhiPipeline pipeline);
     void (*set_bind_group)(ArhiCommandEncoder* encoder, uint32_t group, ArhiBindGroup bindGroup);
@@ -243,6 +257,12 @@ static inline void arhi_command_encoder_begin_render_pass(ArhiCommandEncoder* en
 static inline void arhi_command_encoder_end_render_pass(ArhiCommandEncoder* encoder)
 {
     encoder->vtable->end_render_pass(encoder);
+}
+
+static inline void arhi_command_encoder_set_scissor(ArhiCommandEncoder* encoder, int32_t x, int32_t y,
+                                                    uint32_t width, uint32_t height)
+{
+    encoder->vtable->set_scissor(encoder, x, y, width, height);
 }
 
 static inline void arhi_command_encoder_set_pipeline(ArhiCommandEncoder* encoder, ArhiPipeline pipeline)
@@ -359,6 +379,9 @@ typedef struct ArhiDeviceVtable {
     // tight width * formatPixelSize(format) stride.
     void (*update_texture)(ArhiDevice* device, ArhiTexture texture, const void* data,
                            uint64_t rowPitchBytes);
+    // Uploads the whole pixel data of one array layer / mip level of a texture.
+    void (*update_texture_layer)(ArhiDevice* device, ArhiTexture texture, uint32_t layer,
+                                 uint32_t mipLevel, const void* data, uint64_t rowPitchBytes);
     ArhiTextureView (*create_texture_view)(ArhiDevice* device, ArhiTexture texture);
     void (*destroy_texture_view)(ArhiDevice* device, ArhiTextureView view);
     ArhiSampler (*create_sampler)(ArhiDevice* device, const ArhiSamplerDesc* desc);
@@ -492,6 +515,13 @@ static inline void arhi_device_update_texture(ArhiDevice* device, ArhiTexture te
                                               uint64_t rowPitchBytes)
 {
     device->vtable->update_texture(device, texture, data, rowPitchBytes);
+}
+
+static inline void arhi_device_update_texture_layer(ArhiDevice* device, ArhiTexture texture,
+                                                    uint32_t layer, uint32_t mipLevel,
+                                                    const void* data, uint64_t rowPitchBytes)
+{
+    device->vtable->update_texture_layer(device, texture, layer, mipLevel, data, rowPitchBytes);
 }
 
 static inline ArhiTextureView arhi_device_create_texture_view(ArhiDevice* device, ArhiTexture texture)

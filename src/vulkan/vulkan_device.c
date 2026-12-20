@@ -49,9 +49,12 @@ typedef struct vk_texture_slot {
     ArhiFormat format;
     uint32_t width;
     uint32_t height;
+    uint32_t mipLevels;
+    uint32_t arrayLayers;
     uint32_t usage;
     VkImageLayout layout;
     bool owned;
+    bool depth;
 } vk_texture_slot;
 
 typedef struct vk_texture_view_slot {
@@ -247,6 +250,8 @@ typedef struct vk_texture_upload_context {
     VkBuffer staging;
     uint32_t width;
     uint32_t height;
+    uint32_t mipLevel;
+    uint32_t layer;
     VkImageLayout finalLayout;
 } vk_texture_upload_context;
 
@@ -283,6 +288,8 @@ static VkShaderStageFlags visibility_to_vk(uint32_t visibility);
 static VkDescriptorType to_vk_descriptor_type(ArhiBindingType type);
 static VkPrimitiveTopology to_vk_topology(ArhiPrimitiveTopology topology);
 static VkCullModeFlags to_vk_cull_mode(ArhiCullMode cull);
+static VkCompareOp to_vk_compare_op(ArhiCompareOp op);
+static bool arhi_is_depth_format(ArhiFormat format);
 
 static bool has_instance_extension(const char* name);
 static bool has_instance_layer(const char* name);
@@ -344,6 +351,8 @@ static void vk_update_buffer(vk_device* device, ArhiBuffer buffer, const void* d
 static ArhiTexture vk_create_texture(vk_device* device, const ArhiTextureDesc* desc);
 static void vk_destroy_texture(vk_device* device, ArhiTexture texture);
 static void vk_update_texture(vk_device* device, ArhiTexture texture, const void* data, uint64_t rowPitchBytes);
+static void vk_update_texture_layer(vk_device* device, ArhiTexture texture, uint32_t layer,
+                                    uint32_t mipLevel, const void* data, uint64_t rowPitchBytes);
 static ArhiTextureView vk_create_texture_view(vk_device* device, ArhiTexture texture);
 static void vk_destroy_texture_view(vk_device* device, ArhiTextureView view);
 static ArhiSampler vk_create_sampler(vk_device* device, const ArhiSamplerDesc* desc);
@@ -391,6 +400,9 @@ static ArhiTexture vk_public_create_texture(ArhiDevice* device, const ArhiTextur
 static void vk_public_destroy_texture(ArhiDevice* device, ArhiTexture texture);
 static void vk_public_update_texture(ArhiDevice* device, ArhiTexture texture, const void* data,
                                      uint64_t rowPitchBytes);
+static void vk_public_update_texture_layer(ArhiDevice* device, ArhiTexture texture, uint32_t layer,
+                                           uint32_t mipLevel, const void* data,
+                                           uint64_t rowPitchBytes);
 static ArhiTextureView vk_public_create_texture_view(ArhiDevice* device, ArhiTexture texture);
 static void vk_public_destroy_texture_view(ArhiDevice* device, ArhiTextureView view);
 static ArhiSampler vk_public_create_sampler(ArhiDevice* device, const ArhiSamplerDesc* desc);
@@ -474,10 +486,17 @@ static VkFormat to_vk_format(ArhiFormat format)
         return VK_FORMAT_R32G32_SFLOAT;
     case ARHI_FORMAT_R32_FLOAT:
         return VK_FORMAT_R32_SFLOAT;
+    case ARHI_FORMAT_D32_FLOAT:
+        return VK_FORMAT_D32_SFLOAT;
     case ARHI_FORMAT_UNDEFINED:
     default:
         return VK_FORMAT_UNDEFINED;
     }
+}
+
+static bool arhi_is_depth_format(ArhiFormat format)
+{
+    return format == ARHI_FORMAT_D32_FLOAT;
 }
 
 static ArhiFormat from_vk_format(VkFormat format)
@@ -499,6 +518,8 @@ static ArhiFormat from_vk_format(VkFormat format)
         return ARHI_FORMAT_R32G32_FLOAT;
     case VK_FORMAT_R32_SFLOAT:
         return ARHI_FORMAT_R32_FLOAT;
+    case VK_FORMAT_D32_SFLOAT:
+        return ARHI_FORMAT_D32_FLOAT;
     default:
         return ARHI_FORMAT_UNDEFINED;
     }
@@ -515,8 +536,35 @@ static VkFormat vertex_format_to_vk(ArhiVertexFormat format)
         return VK_FORMAT_R32G32B32_SFLOAT;
     case ARHI_VERTEX_FORMAT_FLOAT4:
         return VK_FORMAT_R32G32B32A32_SFLOAT;
+    case ARHI_VERTEX_FORMAT_UINT4:
+        return VK_FORMAT_R32G32B32A32_UINT;
+    case ARHI_VERTEX_FORMAT_UNORM8_4:
+        return VK_FORMAT_R8G8B8A8_UNORM;
     default:
         return VK_FORMAT_UNDEFINED;
+    }
+}
+
+static VkCompareOp to_vk_compare_op(ArhiCompareOp op)
+{
+    switch (op) {
+    case ARHI_COMPARE_OP_LESS:
+        return VK_COMPARE_OP_LESS;
+    case ARHI_COMPARE_OP_LESS_EQUAL:
+        return VK_COMPARE_OP_LESS_OR_EQUAL;
+    case ARHI_COMPARE_OP_EQUAL:
+        return VK_COMPARE_OP_EQUAL;
+    case ARHI_COMPARE_OP_GREATER:
+        return VK_COMPARE_OP_GREATER;
+    case ARHI_COMPARE_OP_GREATER_EQUAL:
+        return VK_COMPARE_OP_GREATER_OR_EQUAL;
+    case ARHI_COMPARE_OP_NOT_EQUAL:
+        return VK_COMPARE_OP_NOT_EQUAL;
+    case ARHI_COMPARE_OP_ALWAYS:
+        return VK_COMPARE_OP_ALWAYS;
+    case ARHI_COMPARE_OP_NEVER:
+    default:
+        return VK_COMPARE_OP_NEVER;
     }
 }
 
@@ -572,6 +620,7 @@ static VkDescriptorType to_vk_descriptor_type(ArhiBindingType type)
     case ARHI_BINDING_TYPE_UNIFORM_BUFFER:
         return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     case ARHI_BINDING_TYPE_STORAGE_BUFFER:
+    case ARHI_BINDING_TYPE_READONLY_STORAGE_BUFFER:
         return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     case ARHI_BINDING_TYPE_SAMPLED_TEXTURE:
         return VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
@@ -764,11 +813,12 @@ static void transition_texture(vk_device* device, VkCommandBuffer commandBuffer,
     barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     barrier.image = texture->image;
-    barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    barrier.subresourceRange.aspectMask =
+        texture->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.baseMipLevel = 0;
-    barrier.subresourceRange.levelCount = 1;
+    barrier.subresourceRange.levelCount = texture->mipLevels > 0 ? texture->mipLevels : 1u;
     barrier.subresourceRange.baseArrayLayer = 0;
-    barrier.subresourceRange.layerCount = 1;
+    barrier.subresourceRange.layerCount = texture->arrayLayers > 0 ? texture->arrayLayers : 1u;
 
     VkPipelineStageFlags srcStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
     VkPipelineStageFlags dstStage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
@@ -787,6 +837,10 @@ static void transition_texture(vk_device* device, VkCommandBuffer commandBuffer,
     } else if (newLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL) {
         barrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
         dstStage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    } else if (newLayout == VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL) {
+        barrier.dstAccessMask =
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        dstStage = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
     } else if (newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
         barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         dstStage = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
@@ -894,8 +948,8 @@ static void record_texture_upload(VkCommandBuffer commandBuffer, void* context)
     region.bufferRowLength = 0;
     region.bufferImageHeight = 0;
     region.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    region.imageSubresource.mipLevel = 0;
-    region.imageSubresource.baseArrayLayer = 0;
+    region.imageSubresource.mipLevel = ctx->mipLevel;
+    region.imageSubresource.baseArrayLayer = ctx->layer;
     region.imageSubresource.layerCount = 1;
     region.imageOffset = (VkOffset3D){ 0, 0, 0 };
     region.imageExtent = (VkExtent3D){ ctx->width, ctx->height, 1 };
@@ -1041,6 +1095,31 @@ static void vk_encoder_begin_render_pass(ArhiCommandEncoder* base, const ArhiRen
         attachment.clearValue.color.float32[i] = desc->clearColor[i];
     }
 
+    VkRenderingAttachmentInfo depthAttachment;
+    memset(&depthAttachment, 0, sizeof(depthAttachment));
+    bool hasDepth = false;
+    if (arhi_handle_valid(desc->depthTarget)) {
+        vk_texture_view_slot* depthView = view_slot(device, desc->depthTarget);
+        vk_texture_slot* depthTarget = texture_from_view(device, desc->depthTarget);
+        if (depthView == NULL || depthTarget == NULL) {
+            ARHI_LOG_ERROR("vulkan", "beginRenderPass: invalid depth target view");
+            return;
+        }
+        transition_texture(device, encoder->commandBuffer, depthTarget,
+                           VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
+        depthAttachment.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+        depthAttachment.imageView = depthView->view;
+        depthAttachment.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL;
+        depthAttachment.loadOp = desc->depthLoadOp == ARHI_LOAD_OP_CLEAR ? VK_ATTACHMENT_LOAD_OP_CLEAR
+                                                                         : VK_ATTACHMENT_LOAD_OP_LOAD;
+        depthAttachment.storeOp = desc->depthStoreOp == ARHI_STORE_OP_DISCARD
+                                      ? VK_ATTACHMENT_STORE_OP_DONT_CARE
+                                      : VK_ATTACHMENT_STORE_OP_STORE;
+        depthAttachment.clearValue.depthStencil.depth = desc->depthClearValue;
+        depthAttachment.clearValue.depthStencil.stencil = 0;
+        hasDepth = true;
+    }
+
     VkRenderingInfo renderingInfo;
     memset(&renderingInfo, 0, sizeof(renderingInfo));
     renderingInfo.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
@@ -1049,6 +1128,7 @@ static void vk_encoder_begin_render_pass(ArhiCommandEncoder* base, const ArhiRen
     renderingInfo.layerCount = 1;
     renderingInfo.colorAttachmentCount = 1;
     renderingInfo.pColorAttachments = &attachment;
+    renderingInfo.pDepthAttachment = hasDepth ? &depthAttachment : NULL;
 
     vkCmdBeginRendering(encoder->commandBuffer, &renderingInfo);
     encoder->renderPassActive = true;
@@ -1091,6 +1171,21 @@ static void vk_encoder_end_render_pass(ArhiCommandEncoder* base)
     }
     encoder->currentPipelineLayout = VK_NULL_HANDLE;
     encoder->currentPipelineSlot = NULL;
+}
+
+static void vk_encoder_set_scissor(ArhiCommandEncoder* base, int32_t x, int32_t y,
+                                   uint32_t width, uint32_t height)
+{
+    vk_command_encoder* encoder = (vk_command_encoder*)base;
+    if (encoder->commandBuffer == VK_NULL_HANDLE || !encoder->renderPassActive) {
+        ARHI_LOG_ERROR("vulkan", "setScissor called outside of a render pass");
+        return;
+    }
+    VkRect2D scissor;
+    memset(&scissor, 0, sizeof(scissor));
+    scissor.offset = (VkOffset2D){ x, y };
+    scissor.extent = (VkExtent2D){ width, height };
+    vkCmdSetScissor(encoder->commandBuffer, 0, 1, &scissor);
 }
 
 static void vk_encoder_set_pipeline(ArhiCommandEncoder* base, ArhiPipeline pipeline)
@@ -1323,6 +1418,7 @@ static void vk_encoder_trace_rays(ArhiCommandEncoder* base, ArhiRayTracingPipeli
 static const ArhiCommandEncoderVtable vk_command_encoder_vtable = {
     vk_encoder_begin_render_pass,
     vk_encoder_end_render_pass,
+    vk_encoder_set_scissor,
     vk_encoder_set_pipeline,
     vk_encoder_set_bind_group,
     vk_encoder_set_vertex_buffer,
@@ -1992,9 +2088,12 @@ static bool create_frame_targets(vk_device* device)
             texture->format = device->colorFormat;
             texture->width = device->extent.width;
             texture->height = device->extent.height;
+            texture->mipLevels = 1;
+            texture->arrayLayers = 1;
             texture->usage = ARHI_TEXTURE_USAGE_RENDER_TARGET;
             texture->layout = VK_IMAGE_LAYOUT_UNDEFINED;
             texture->owned = false;
+            texture->depth = false;
 
             VkImageViewCreateInfo viewInfo;
             memset(&viewInfo, 0, sizeof(viewInfo));
@@ -2268,9 +2367,12 @@ static ArhiTexture vk_create_texture(vk_device* device, const ArhiTextureDesc* d
         return ARHI_HANDLE_INVALID;
     }
 
+    const bool isDepth = arhi_is_depth_format(desc->format);
+    const uint32_t mipLevels = desc->mipLevels == 0 ? 1u : desc->mipLevels;
+    const uint32_t arrayLayers = desc->arrayLayers == 0 ? 1u : desc->arrayLayers;
     VkImageUsageFlags usage = 0;
     if (arhi_has_flag(desc->usage, ARHI_TEXTURE_USAGE_RENDER_TARGET)) {
-        usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        usage |= isDepth ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     }
     if (arhi_has_flag(desc->usage, ARHI_TEXTURE_USAGE_STORAGE)) {
         usage |= VK_IMAGE_USAGE_STORAGE_BIT;
@@ -2294,8 +2396,8 @@ static ArhiTexture vk_create_texture(vk_device* device, const ArhiTextureDesc* d
     imageInfo.imageType = VK_IMAGE_TYPE_2D;
     imageInfo.format = format;
     imageInfo.extent = (VkExtent3D){ desc->width, desc->height, 1 };
-    imageInfo.mipLevels = 1;
-    imageInfo.arrayLayers = 1;
+    imageInfo.mipLevels = mipLevels;
+    imageInfo.arrayLayers = arrayLayers;
     imageInfo.samples = VK_SAMPLE_COUNT_1_BIT;
     imageInfo.tiling = VK_IMAGE_TILING_OPTIMAL;
     imageInfo.usage = usage;
@@ -2341,9 +2443,12 @@ static ArhiTexture vk_create_texture(vk_device* device, const ArhiTextureDesc* d
     slot->format = desc->format;
     slot->width = desc->width;
     slot->height = desc->height;
+    slot->mipLevels = mipLevels;
+    slot->arrayLayers = arrayLayers;
     slot->usage = desc->usage;
     slot->layout = VK_IMAGE_LAYOUT_UNDEFINED;
     slot->owned = true;
+    slot->depth = isDepth;
     return id;
 }
 
@@ -2367,7 +2472,8 @@ static void vk_destroy_texture(vk_device* device, ArhiTexture texture)
     slot->allocation.blockIndex = VK_ALLOCATION_INVALID_BLOCK;
 }
 
-static void vk_update_texture(vk_device* device, ArhiTexture texture, const void* data, uint64_t rowPitchBytes)
+static void vk_update_texture_layer(vk_device* device, ArhiTexture texture, uint32_t layer,
+                                    uint32_t mipLevel, const void* data, uint64_t rowPitchBytes)
 {
     vk_texture_slot* slot = ARHI_SLOT_GET(device->textures, vk_texture_slot, texture);
     if (slot == NULL) {
@@ -2379,7 +2485,7 @@ static void vk_update_texture(vk_device* device, ArhiTexture texture, const void
         return;
     }
     const uint32_t pixelSize = arhi_format_pixel_size(slot->format);
-    if (pixelSize == 0) {
+    if (pixelSize == 0 || slot->depth) {
         ARHI_LOG_ERROR("vulkan", "updateTexture: unsupported texture format");
         return;
     }
@@ -2387,7 +2493,13 @@ static void vk_update_texture(vk_device* device, ArhiTexture texture, const void
         ARHI_LOG_ERROR("vulkan", "updateTexture: texture was not created with TextureUsage::CopyDst");
         return;
     }
-    const uint64_t tightRowPitch = (uint64_t)slot->width * pixelSize;
+    if (layer >= slot->arrayLayers || mipLevel >= slot->mipLevels) {
+        ARHI_LOG_ERROR("vulkan", "updateTexture: layer %u / mip %u out of range", layer, mipLevel);
+        return;
+    }
+    const uint32_t mipWidth = slot->width >> mipLevel > 0 ? slot->width >> mipLevel : 1u;
+    const uint32_t mipHeight = slot->height >> mipLevel > 0 ? slot->height >> mipLevel : 1u;
+    const uint64_t tightRowPitch = (uint64_t)mipWidth * pixelSize;
     const uint64_t rowPitch = rowPitchBytes == 0 ? tightRowPitch : rowPitchBytes;
     if (rowPitch < tightRowPitch) {
         ARHI_LOG_ERROR("vulkan", "updateTexture: row pitch %llu is smaller than tight row pitch %llu",
@@ -2395,7 +2507,7 @@ static void vk_update_texture(vk_device* device, ArhiTexture texture, const void
         return;
     }
 
-    const uint64_t stagingSize = tightRowPitch * (uint64_t)slot->height;
+    const uint64_t stagingSize = tightRowPitch * (uint64_t)mipHeight;
     VkBuffer staging = VK_NULL_HANDLE;
     vk_allocation stagingAllocation;
     void* stagingMapped = NULL;
@@ -2407,7 +2519,7 @@ static void vk_update_texture(vk_device* device, ArhiTexture texture, const void
     }
     const uint8_t* source = (const uint8_t*)data;
     uint8_t* destination = (uint8_t*)stagingMapped;
-    for (uint32_t y = 0; y < slot->height; ++y) {
+    for (uint32_t y = 0; y < mipHeight; ++y) {
         memcpy(destination + (size_t)y * tightRowPitch, source + (size_t)y * rowPitch, (size_t)tightRowPitch);
     }
 
@@ -2416,13 +2528,20 @@ static void vk_update_texture(vk_device* device, ArhiTexture texture, const void
     ctx.device = device;
     ctx.texture = slot;
     ctx.staging = staging;
-    ctx.width = slot->width;
-    ctx.height = slot->height;
+    ctx.width = mipWidth;
+    ctx.height = mipHeight;
+    ctx.mipLevel = mipLevel;
+    ctx.layer = layer;
     ctx.finalLayout =
         arhi_has_flag(slot->usage, ARHI_TEXTURE_USAGE_SAMPLED) ? VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
                                                                : VK_IMAGE_LAYOUT_GENERAL;
     submit_immediate(device, record_texture_upload, &ctx);
     destroy_vk_buffer(device, staging, stagingAllocation);
+}
+
+static void vk_update_texture(vk_device* device, ArhiTexture texture, const void* data, uint64_t rowPitchBytes)
+{
+    vk_update_texture_layer(device, texture, 0, 0, data, rowPitchBytes);
 }
 
 static ArhiTextureView vk_create_texture_view(vk_device* device, ArhiTexture texture)
@@ -2436,13 +2555,15 @@ static ArhiTextureView vk_create_texture_view(vk_device* device, ArhiTexture tex
     memset(&viewInfo, 0, sizeof(viewInfo));
     viewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
     viewInfo.image = textureSlotPtr->image;
-    viewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
+    viewInfo.viewType = textureSlotPtr->arrayLayers > 1 ? VK_IMAGE_VIEW_TYPE_2D_ARRAY
+                                                        : VK_IMAGE_VIEW_TYPE_2D;
     viewInfo.format = textureSlotPtr->vkFormat;
-    viewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    viewInfo.subresourceRange.aspectMask =
+        textureSlotPtr->depth ? VK_IMAGE_ASPECT_DEPTH_BIT : VK_IMAGE_ASPECT_COLOR_BIT;
     viewInfo.subresourceRange.baseMipLevel = 0;
-    viewInfo.subresourceRange.levelCount = 1;
+    viewInfo.subresourceRange.levelCount = textureSlotPtr->mipLevels > 0 ? textureSlotPtr->mipLevels : 1u;
     viewInfo.subresourceRange.baseArrayLayer = 0;
-    viewInfo.subresourceRange.layerCount = 1;
+    viewInfo.subresourceRange.layerCount = textureSlotPtr->arrayLayers > 0 ? textureSlotPtr->arrayLayers : 1u;
 
     VkImageView view = VK_NULL_HANDLE;
     VkResult result = vkCreateImageView(device->deviceHandle, &viewInfo, NULL, &view);
@@ -2487,13 +2608,14 @@ static ArhiSampler vk_create_sampler(vk_device* device, const ArhiSamplerDesc* d
     const VkFilter filter = desc->linear ? VK_FILTER_LINEAR : VK_FILTER_NEAREST;
     samplerInfo.magFilter = filter;
     samplerInfo.minFilter = filter;
-    samplerInfo.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    samplerInfo.mipmapMode =
+        desc->linear ? VK_SAMPLER_MIPMAP_MODE_LINEAR : VK_SAMPLER_MIPMAP_MODE_NEAREST;
     const VkSamplerAddressMode addressMode =
         desc->repeat ? VK_SAMPLER_ADDRESS_MODE_REPEAT : VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
     samplerInfo.addressModeU = addressMode;
     samplerInfo.addressModeV = addressMode;
     samplerInfo.addressModeW = addressMode;
-    samplerInfo.maxLod = 0.0f;
+    samplerInfo.maxLod = VK_LOD_CLAMP_NONE;
 
     VkSampler sampler = VK_NULL_HANDLE;
     VkResult result = vkCreateSampler(device->deviceHandle, &samplerInfo, NULL, &sampler);
@@ -2779,7 +2901,9 @@ static ArhiPipeline vk_create_render_pipeline(vk_device* device, const ArhiRende
         memset(&vertexBindings[binding], 0, sizeof(vertexBindings[binding]));
         vertexBindings[binding].binding = binding;
         vertexBindings[binding].stride = inputLayout->stride;
-        vertexBindings[binding].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
+        vertexBindings[binding].inputRate = inputLayout->stepMode == ARHI_VERTEX_STEP_MODE_INSTANCE
+                                                ? VK_VERTEX_INPUT_RATE_INSTANCE
+                                                : VK_VERTEX_INPUT_RATE_VERTEX;
         for (uint32_t a = 0; a < inputLayout->attributeCount; ++a) {
             const ArhiVertexAttribute* attribute = &inputLayout->attributes[a];
             memset(&vertexAttributes[attributeIndex], 0, sizeof(vertexAttributes[attributeIndex]));
@@ -2853,12 +2977,27 @@ static ArhiPipeline vk_create_render_pipeline(vk_device* device, const ArhiRende
     dynamicState.dynamicStateCount = 2;
     dynamicState.pDynamicStates = dynamicStates;
 
+    VkPipelineDepthStencilStateCreateInfo depthStencil;
+    memset(&depthStencil, 0, sizeof(depthStencil));
+    depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    depthStencil.depthTestEnable = desc->depthTest ? VK_TRUE : VK_FALSE;
+    depthStencil.depthWriteEnable = desc->depthWrite ? VK_TRUE : VK_FALSE;
+    depthStencil.depthCompareOp = to_vk_compare_op(desc->depthCompare);
+    depthStencil.depthBoundsTestEnable = VK_FALSE;
+    depthStencil.stencilTestEnable = VK_FALSE;
+    depthStencil.front.compareOp = VK_COMPARE_OP_ALWAYS;
+    depthStencil.back.compareOp = VK_COMPARE_OP_ALWAYS;
+
     const VkFormat targetFormat = to_vk_format(desc->colorTarget.format);
+    const VkFormat depthFormat = to_vk_format(desc->depthFormat);
     VkPipelineRenderingCreateInfo renderingInfo;
     memset(&renderingInfo, 0, sizeof(renderingInfo));
     renderingInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
     renderingInfo.colorAttachmentCount = 1;
     renderingInfo.pColorAttachmentFormats = &targetFormat;
+    if (desc->depthFormat != ARHI_FORMAT_UNDEFINED) {
+        renderingInfo.depthAttachmentFormat = depthFormat;
+    }
 
     VkGraphicsPipelineCreateInfo pipelineInfo;
     memset(&pipelineInfo, 0, sizeof(pipelineInfo));
@@ -2871,6 +3010,7 @@ static ArhiPipeline vk_create_render_pipeline(vk_device* device, const ArhiRende
     pipelineInfo.pViewportState = &viewportState;
     pipelineInfo.pRasterizationState = &rasterization;
     pipelineInfo.pMultisampleState = &multisample;
+    pipelineInfo.pDepthStencilState = &depthStencil;
     pipelineInfo.pColorBlendState = &colorBlend;
     pipelineInfo.pDynamicState = &dynamicState;
     pipelineInfo.layout = layoutSlot->layout;
@@ -2964,15 +3104,15 @@ static ArhiBindGroup vk_create_bind_group(vk_device* device, const ArhiBindGroup
         return ARHI_HANDLE_INVALID;
     }
 
-    uint32_t typeCounts[6];
+    uint32_t typeCounts[7];
     memset(typeCounts, 0, sizeof(typeCounts));
     for (uint32_t i = 0; i < layoutSlot->entryCount; ++i) {
         const ArhiBindingType type = layoutSlot->entries[i].type;
-        if ((size_t)type < 6) {
+        if ((size_t)type < 7) {
             ++typeCounts[type];
         }
     }
-    VkDescriptorPoolSize poolSizes[6];
+    VkDescriptorPoolSize poolSizes[7];
     uint32_t poolSizeCount = 0;
     for (uint32_t i = 0; i < layoutSlot->entryCount; ++i) {
         const VkDescriptorType type = to_vk_descriptor_type(layoutSlot->entries[i].type);
@@ -3074,7 +3214,8 @@ static ArhiBindGroup vk_create_bind_group(vk_device* device, const ArhiBindGroup
 
         switch (layoutEntry->type) {
         case ARHI_BINDING_TYPE_UNIFORM_BUFFER:
-        case ARHI_BINDING_TYPE_STORAGE_BUFFER: {
+        case ARHI_BINDING_TYPE_STORAGE_BUFFER:
+        case ARHI_BINDING_TYPE_READONLY_STORAGE_BUFFER: {
             vk_buffer_slot* bufferSlot = ARHI_SLOT_GET(device->buffers, vk_buffer_slot, entry->resource.buffer);
             if (bufferSlot == NULL) {
                 ARHI_LOG_ERROR("vulkan", "createBindGroup: binding %u references an invalid buffer", entry->binding);
@@ -4333,6 +4474,13 @@ static void vk_public_update_texture(ArhiDevice* device, ArhiTexture texture, co
     vk_update_texture((vk_device*)device, texture, data, rowPitchBytes);
 }
 
+static void vk_public_update_texture_layer(ArhiDevice* device, ArhiTexture texture, uint32_t layer,
+                                           uint32_t mipLevel, const void* data,
+                                           uint64_t rowPitchBytes)
+{
+    vk_update_texture_layer((vk_device*)device, texture, layer, mipLevel, data, rowPitchBytes);
+}
+
 static ArhiTextureView vk_public_create_texture_view(ArhiDevice* device, ArhiTexture texture)
 {
     return vk_create_texture_view((vk_device*)device, texture);
@@ -4472,6 +4620,7 @@ static const ArhiDeviceVtable vk_device_vtable = {
     vk_public_create_texture,
     vk_public_destroy_texture,
     vk_public_update_texture,
+    vk_public_update_texture_layer,
     vk_public_create_texture_view,
     vk_public_destroy_texture_view,
     vk_public_create_sampler,
