@@ -1,5 +1,3 @@
-// WebGPU bookkeeping allocator; mirrors wgpu::WebGpuAllocator from the
-// earlier implementation line-for-line.
 
 #include "webgpu_allocator.h"
 

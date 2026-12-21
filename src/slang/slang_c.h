@@ -29,10 +29,6 @@ typedef int32_t slang_result_t;
 #define SLANG_C_SUCCEEDED(result) ((result) >= 0)
 #define SLANG_C_FAILED(result) ((result) < 0)
 
-// ---------------------------------------------------------------------------
-// Object bases
-// ---------------------------------------------------------------------------
-
 // Every Slang COM object starts with a vtable pointer.
 typedef struct slang_base {
     void** vtable;
@@ -54,11 +50,6 @@ static inline uint32_t slang_release(void* object)
     return ((release_fn)vtable[2])(object);
 }
 
-// ---------------------------------------------------------------------------
-// Descriptor mirrors (layouts verified against slang.h; see static asserts)
-// ---------------------------------------------------------------------------
-
-// slang::CompilerOptionValue / slang::CompilerOptionEntry
 typedef struct slang_compiler_option_value {
     int32_t kind; // 0 = Int, 1 = String
     int32_t int_value0;
@@ -68,19 +59,18 @@ typedef struct slang_compiler_option_value {
 } slang_compiler_option_value;
 
 typedef struct slang_compiler_option_entry {
-    int32_t name; // slang::CompilerOptionName
+    int32_t name;
     slang_compiler_option_value value;
 } slang_compiler_option_entry;
 
 #define SLANG_C_COMPILER_OPTION_NAME_VULKAN_USE_ENTRY_POINT_NAME 52
 #define SLANG_C_COMPILER_OPTION_VALUE_KIND_INT 0
 
-// slang::TargetDesc
 typedef struct slang_target_desc {
-    size_t structure_size; // sizeof(slang_target_desc)
-    int32_t format;        // slang::SlangCompileTarget
-    uint32_t profile;      // slang::SlangProfileID
-    uint32_t flags;        // slang::SlangTargetFlags
+    size_t structure_size;
+    int32_t format;
+    uint32_t profile;
+    uint32_t flags;
     uint32_t floating_point_mode;
     uint32_t line_directive_mode;
     bool force_glsl_scalar_buffer_layout;
@@ -95,18 +85,17 @@ typedef struct slang_target_desc {
 // slang::kDefaultTargetFlags == SLANG_TARGET_FLAG_GENERATE_SPIRV_DIRECTLY
 #define SLANG_C_TARGET_FLAGS_DEFAULT (1u << 10)
 
-// slang::SessionDesc
 typedef struct slang_session_desc {
-    size_t structure_size; // sizeof(slang_session_desc)
+    size_t structure_size;
     const slang_target_desc* targets;
     int64_t target_count;
     uint32_t flags;
     uint32_t default_matrix_layout_mode;
     const char* const* search_paths;
     int64_t search_path_count;
-    const void* preprocessor_macros; // unused by ARHI
+    const void* preprocessor_macros;
     int64_t preprocessor_macro_count;
-    void* file_system;               // unused by ARHI
+    void* file_system;
     bool enable_effect_annotations;
     bool allow_glsl_syntax;
     const slang_compiler_option_entry* compiler_option_entries;
@@ -117,10 +106,9 @@ typedef struct slang_session_desc {
 #define SLANG_C_MATRIX_LAYOUT_ROW_MAJOR 1u
 #define SLANG_C_MATRIX_LAYOUT_COLUMN_MAJOR 2u
 
-// SlangGlobalSessionDesc (global scope in slang.h)
 typedef struct slang_global_session_desc {
-    uint32_t structure_size; // sizeof(slang_global_session_desc)
-    uint32_t api_version;    // SLANG_API_VERSION
+    uint32_t structure_size;
+    uint32_t api_version;
     uint32_t min_language_version;
     bool enable_glsl;
     uint32_t reserved[16];
@@ -139,10 +127,6 @@ _Static_assert(offsetof(slang_session_desc, search_paths) == 32, "slang::Session
 _Static_assert(offsetof(slang_session_desc, compiler_option_entries) == 80,
                "slang::SessionDesc layout changed");
 _Static_assert(sizeof(slang_global_session_desc) == 80, "SlangGlobalSessionDesc layout changed");
-
-// ---------------------------------------------------------------------------
-// Interface calls (vtable slots verified against slang.h)
-// ---------------------------------------------------------------------------
 
 // ISlangBlob: [3] getBufferPointer, [4] getBufferSize.
 static inline const void* slang_blob_get_buffer_pointer(slang_blob* blob)
@@ -219,9 +203,7 @@ static inline slang_result_t slang_module_find_entry_point_by_name(slang_module*
     return ((find_entry_point_fn)module->base.vtable[17])(module, name, outEntryPoint);
 }
 
-// ---------------------------------------------------------------------------
 // Exported C-linkage SDK entry points (declared in slang.h behind language-linkage guards)
-// ---------------------------------------------------------------------------
 
 slang_result_t slang_createGlobalSession2(const slang_global_session_desc* desc,
                                           slang_global_session** outGlobalSession);

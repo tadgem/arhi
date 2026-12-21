@@ -1,5 +1,3 @@
-// Fullscreen-triangle blit pipeline; mirrors arhi_example::BlitPipeline from
-// the earlier implementation.
 
 #include "blit.h"
 
@@ -75,7 +73,6 @@ ExampleBlitPipeline* example_blit_pipeline_create(ArhiDevice* device, ExampleRun
     return pipeline;
 }
 
-// Tears down the cached bind group, if any.
 static void blit_release_bind_group(ExampleBlitPipeline* pipeline)
 {
     if (arhi_handle_valid(pipeline->boundSource)) {

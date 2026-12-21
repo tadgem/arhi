@@ -7,13 +7,8 @@
 
 #include "runtime_shader.h"
 
-// Owns the fullscreen-triangle pipeline that copies a sampled texture to the
-// current frame's main framebuffer (mirrors arhi_example::BlitPipeline from
-// the earlier implementation).
 typedef struct ExampleBlitPipeline ExampleBlitPipeline;
 
-// Creates the pipeline from the runtime shader library. Returns NULL only on
-// allocation failure; check example_blit_pipeline_valid() for the result.
 ExampleBlitPipeline* example_blit_pipeline_create(ArhiDevice* device, ExampleRuntimeShaderLibrary* shaders);
 void example_blit_pipeline_destroy(ExampleBlitPipeline* pipeline);
 

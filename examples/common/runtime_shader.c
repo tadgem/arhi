@@ -1,6 +1,3 @@
-// Example-side runtime Slang shader compilation; mirrors
-// arhi_example::RuntimeShaderLibrary and findShaderDirectory() from the
-// earlier implementation (std::filesystem replaced with POSIX calls).
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -16,7 +13,7 @@
 struct ExampleRuntimeShaderLibrary {
     ArhiDevice* device;
     ArhiSlangCompiler* compiler;
-    char* directory; // owned
+    char* directory;
 };
 
 static bool is_directory(const char* path)
@@ -47,7 +44,7 @@ char* example_find_shader_directory(void)
         executablePath[linkLength] = '\0';
         char* separator = strrchr(executablePath, '/');
         if (separator != NULL) {
-            *separator = '\0'; // executable directory
+            *separator = '\0';
             char candidate[PATH_MAX + 16];
             snprintf(candidate, sizeof(candidate), "%s/shaders", executablePath);
             if (is_directory(candidate)) {

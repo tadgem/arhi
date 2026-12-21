@@ -4,7 +4,6 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-// Mirrors the earlier logger byte-for-byte so stderr output is unchanged:
 // "[arhi:<backend>] <LEVEL>: <message>\n" on stderr.
 
 static inline void arhi_log_message(const char* level, const char* backend, const char* format, ...)

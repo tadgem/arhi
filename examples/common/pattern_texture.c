@@ -1,6 +1,3 @@
-// Procedurally generated RGBA8 checker/stripe texture uploaded through the
-// RHI and sampled by the raster and ray traced triangle shaders; mirrors
-// arhi_example::createPatternTexture from the earlier implementation.
 
 #include "pattern_texture.h"
 

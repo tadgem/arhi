@@ -1,11 +1,3 @@
-// WebGPU device backend; mirrors wgpu::WebGpuDevice and
-// wgpu::WebGpuCommandEncoder from the earlier implementation line-for-line
-// (same log messages, same control flow, same wgpu call sequences).
-//
-// Differences forced by the language conversion:
-// - Descriptor `label` fields that were stored write-only are dropped.
-// - std::string / std::vector members become owned C strings / dynamic arrays.
-// - readbackFrame() writes into a caller-provided buffer and returns bool.
 
 #include "webgpu_device.h"
 
@@ -16,10 +8,6 @@
 
 #include <stdlib.h>
 #include <string.h>
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
 
 static uint64_t align_up(uint64_t value, uint64_t alignment)
 {
@@ -284,7 +272,7 @@ static void on_device_lost(WGPUDevice const* device, WGPUDeviceLostReason reason
 typedef struct wgpu_adapter_request_state {
     WGPUAdapter adapter;
     bool done;
-    char* error; // owned copy of the failure message
+    char* error;
 } wgpu_adapter_request_state;
 
 static void on_adapter_requested(WGPURequestAdapterStatus status, WGPUAdapter adapter,
@@ -303,7 +291,7 @@ static void on_adapter_requested(WGPURequestAdapterStatus status, WGPUAdapter ad
 typedef struct wgpu_device_request_state {
     WGPUDevice device;
     bool done;
-    char* error; // owned copy of the failure message
+    char* error;
 } wgpu_device_request_state;
 
 static void on_device_requested(WGPURequestDeviceStatus status, WGPUDevice device, WGPUStringView message,
@@ -322,7 +310,7 @@ static void on_device_requested(WGPURequestDeviceStatus status, WGPUDevice devic
 typedef struct wgpu_map_request_state {
     bool done;
     WGPUMapAsyncStatus status; // initialized to Error below (Success is not 0)
-    char* error;               // owned copy of the failure message
+    char* error;
 } wgpu_map_request_state;
 
 static void on_buffer_mapped(WGPUMapAsyncStatus status, WGPUStringView message, void* userdata1,
@@ -337,12 +325,8 @@ static void on_buffer_mapped(WGPUMapAsyncStatus status, WGPUStringView message, 
     }
 }
 
-// ---------------------------------------------------------------------------
-// Slot structs
-//
 // Every slot struct begins with `bool alive` as required by the slot-array
 // helpers in common/slots.h.
-// ---------------------------------------------------------------------------
 
 typedef struct wgpu_buffer_slot {
     bool alive;
@@ -368,7 +352,7 @@ typedef struct wgpu_texture_slot {
 typedef struct wgpu_texture_view_slot {
     bool alive;
     WGPUTextureView view;
-    ArhiTexture texture; // stored write-only (kept for structural parity)
+    ArhiTexture texture;
 } wgpu_texture_view_slot;
 
 typedef struct wgpu_sampler_slot {
@@ -380,7 +364,7 @@ typedef struct wgpu_shader_module_slot {
     bool alive;
     WGPUShaderModule module;
     uint32_t stage;
-    char* entryPoint; // owned duplicate; used as the pipeline stage entry point
+    char* entryPoint;
 } wgpu_shader_module_slot;
 
 typedef struct wgpu_pipeline_slot {
@@ -393,7 +377,7 @@ typedef struct wgpu_pipeline_slot {
 typedef struct wgpu_bind_group_layout_slot {
     bool alive;
     WGPUBindGroupLayout layout;
-    ArhiBindGroupLayoutEntry* entries; // owned copy; used by createBindGroup lookups
+    ArhiBindGroupLayoutEntry* entries;
     uint32_t entryCount;
 } wgpu_bind_group_layout_slot;
 
@@ -407,10 +391,6 @@ typedef struct wgpu_bind_group_slot {
     WGPUBindGroup bindGroup;
 } wgpu_bind_group_slot;
 
-// ---------------------------------------------------------------------------
-// Device
-// ---------------------------------------------------------------------------
-
 typedef struct wgpu_command_encoder wgpu_command_encoder;
 
 typedef struct wgpu_device {
@@ -419,7 +399,7 @@ typedef struct wgpu_device {
 
     bool valid;
     bool headless;
-    char* deviceName; // owned
+    char* deviceName;
     uint32_t width;
     uint32_t height;
     ArhiFormat colorFormat;
@@ -433,11 +413,9 @@ typedef struct wgpu_device {
 
     wgpu_allocator* allocator;
 
-    // Headless target
     ArhiTexture headlessTexture;
     ArhiTextureView headlessView;
 
-    // Frame state
     wgpu_command_encoder* encoder;
     bool frameActive;
     uint32_t frameCounter;
@@ -446,7 +424,6 @@ typedef struct wgpu_device {
     ArhiTexture currentHeadlessTarget;
     ArhiTexture lastFrameTexture;
 
-    // Slots
     ArhiSlotArray buffers;
     ArhiSlotArray textures;
     ArhiSlotArray textureViews;
@@ -467,10 +444,6 @@ struct wgpu_command_encoder {
     WGPURenderPassEncoder renderPass;
     WGPUComputePassEncoder computePass;
 };
-
-// ---------------------------------------------------------------------------
-// Forward declarations
-// ---------------------------------------------------------------------------
 
 static bool wgpu_device_initialize(wgpu_device* device, const ArhiDeviceDesc* desc);
 static bool wgpu_create_instance(wgpu_device* device, const ArhiDeviceDesc* desc);
@@ -520,7 +493,6 @@ static wgpu_command_encoder* wgpu_command_encoder_create(wgpu_device* device);
 static void wgpu_encoder_on_begin_frame(wgpu_command_encoder* encoder, WGPUCommandEncoder commandEncoder);
 static WGPUCommandBuffer wgpu_encoder_finish(wgpu_command_encoder* encoder);
 
-// Public vtable wrappers (ArhiDevice* signatures).
 static ArhiBackend wgpu_backend(ArhiDevice* device);
 static const char* wgpu_device_name(ArhiDevice* device);
 static bool wgpu_supports_ray_tracing(ArhiDevice* device);
@@ -575,10 +547,6 @@ static void wgpu_public_destroy_ray_tracing_pipeline(ArhiDevice* device, ArhiRay
 static ArhiFrameInfo wgpu_public_begin_frame(ArhiDevice* device);
 static void wgpu_public_end_frame(ArhiDevice* device);
 static bool wgpu_public_readback_frame(ArhiDevice* device, uint8_t* pixels, size_t capacity);
-
-// ---------------------------------------------------------------------------
-// Command encoder
-// ---------------------------------------------------------------------------
 
 static void wgpu_public_begin_render_pass(ArhiCommandEncoder* encoder, const ArhiRenderPassDesc* desc)
 {
@@ -872,10 +840,6 @@ static WGPUCommandBuffer wgpu_encoder_finish(wgpu_command_encoder* encoder)
     encoder->encoder = NULL;
     return commandBuffer;
 }
-
-// ---------------------------------------------------------------------------
-// Device setup
-// ---------------------------------------------------------------------------
 
 static bool wgpu_device_initialize(wgpu_device* device, const ArhiDeviceDesc* desc)
 {
@@ -1189,10 +1153,6 @@ static void wgpu_wait_idle(wgpu_device* device)
         wgpuDevicePoll(device->deviceHandle, WGPU_TRUE, NULL);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Resources
-// ---------------------------------------------------------------------------
 
 static ArhiBuffer wgpu_create_buffer(wgpu_device* device, const ArhiBufferDesc* desc)
 {
@@ -1787,8 +1747,6 @@ static ArhiPipeline wgpu_create_render_pipeline(wgpu_device* device, const ArhiR
         return ARHI_HANDLE_INVALID;
     }
 
-    // One flat attribute array shared by all vertex buffer layouts
-    // (mirrors the earlier vector-of-vectors).
     uint32_t attributeTotal = 0;
     for (uint32_t i = 0; i < desc->vertexBufferCount; ++i) {
         attributeTotal += desc->vertexBuffers[i].attributeCount;
@@ -2107,10 +2065,6 @@ static void wgpu_destroy_bind_group(wgpu_device* device, ArhiBindGroup bindGroup
     slot->bindGroup = NULL;
 }
 
-// ---------------------------------------------------------------------------
-// Ray tracing gap stubs (unsupported in WebGPU)
-// ---------------------------------------------------------------------------
-
 static ArhiAccelerationStructure wgpu_create_bottom_level_acceleration_structure(
     wgpu_device* device, const ArhiBottomLevelAccelerationStructureDesc* desc)
 {
@@ -2158,10 +2112,6 @@ static void wgpu_destroy_ray_tracing_pipeline(wgpu_device* device, ArhiRayTracin
     ARHI_LOG_ERROR("webgpu",
                    "ray tracing is unsupported by the WebGPU backend (destroyRayTracingPipeline)");
 }
-
-// ---------------------------------------------------------------------------
-// Frame loop and readback
-// ---------------------------------------------------------------------------
 
 static ArhiFrameInfo wgpu_begin_frame(wgpu_device* device)
 {
@@ -2391,17 +2341,12 @@ static bool wgpu_readback_frame(wgpu_device* device, uint8_t* pixels, size_t cap
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Teardown
-// ---------------------------------------------------------------------------
-
 static void destroy_all_resources(wgpu_device* device)
 {
     if (device->deviceHandle == NULL) {
         return;
     }
 
-    // Bind groups
     for (uint32_t i = 0; i < device->bindGroups.count; ++i) {
         wgpu_bind_group_slot* slot = &((wgpu_bind_group_slot*)device->bindGroups.items)[i];
         if (slot->alive && slot->bindGroup != NULL) {
@@ -2412,7 +2357,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->bindGroups.count = 0;
 
-    // Pipelines
     for (uint32_t i = 0; i < device->pipelines.count; ++i) {
         wgpu_pipeline_slot* slot = &((wgpu_pipeline_slot*)device->pipelines.items)[i];
         if (slot->alive) {
@@ -2429,7 +2373,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->pipelines.count = 0;
 
-    // Pipeline layouts
     for (uint32_t i = 0; i < device->pipelineLayouts.count; ++i) {
         wgpu_pipeline_layout_slot* slot = &((wgpu_pipeline_layout_slot*)device->pipelineLayouts.items)[i];
         if (slot->alive && slot->layout != NULL) {
@@ -2440,7 +2383,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->pipelineLayouts.count = 0;
 
-    // Bind group layouts
     for (uint32_t i = 0; i < device->bindGroupLayouts.count; ++i) {
         wgpu_bind_group_layout_slot* slot = &((wgpu_bind_group_layout_slot*)device->bindGroupLayouts.items)[i];
         if (slot->alive && slot->layout != NULL) {
@@ -2454,7 +2396,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->bindGroupLayouts.count = 0;
 
-    // Shader modules
     for (uint32_t i = 0; i < device->shaderModules.count; ++i) {
         wgpu_shader_module_slot* slot = &((wgpu_shader_module_slot*)device->shaderModules.items)[i];
         if (slot->alive && slot->module != NULL) {
@@ -2467,7 +2408,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->shaderModules.count = 0;
 
-    // Samplers
     for (uint32_t i = 0; i < device->samplers.count; ++i) {
         wgpu_sampler_slot* slot = &((wgpu_sampler_slot*)device->samplers.items)[i];
         if (slot->alive && slot->sampler != NULL) {
@@ -2478,7 +2418,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->samplers.count = 0;
 
-    // Texture views
     for (uint32_t i = 0; i < device->textureViews.count; ++i) {
         wgpu_texture_view_slot* slot = &((wgpu_texture_view_slot*)device->textureViews.items)[i];
         if (slot->alive && slot->view != NULL) {
@@ -2489,7 +2428,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->textureViews.count = 0;
 
-    // Textures
     for (uint32_t i = 0; i < device->textures.count; ++i) {
         wgpu_texture_slot* slot = &((wgpu_texture_slot*)device->textures.items)[i];
         if (slot->alive) {
@@ -2507,7 +2445,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->textures.count = 0;
 
-    // Buffers
     for (uint32_t i = 0; i < device->buffers.count; ++i) {
         wgpu_buffer_slot* slot = &((wgpu_buffer_slot*)device->buffers.items)[i];
         if (slot->alive && slot->buffer != NULL) {
@@ -2523,10 +2460,6 @@ static void destroy_all_resources(wgpu_device* device)
     }
     device->buffers.count = 0;
 }
-
-// ---------------------------------------------------------------------------
-// Public vtable wrappers
-// ---------------------------------------------------------------------------
 
 static ArhiBackend wgpu_backend(ArhiDevice* device)
 {
@@ -2566,9 +2499,6 @@ static bool wgpu_is_headless(ArhiDevice* device)
     return ((wgpu_device*)device)->headless;
 }
 
-// Mirrors the destructor: wait, release any in-flight surface frame, tear
-// down the headless target and all resources, release the wgpu objects, then
-// free owned C storage.
 static void wgpu_device_release(ArhiDevice* device)
 {
     wgpu_device* dev = (wgpu_device*)device;
@@ -2845,10 +2775,6 @@ static const ArhiDeviceVtable wgpu_device_vtable = {
     wgpu_public_readback_frame,
 };
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
-
 ArhiDevice* wgpu_device_create(const ArhiDeviceDesc* desc)
 {
     wgpu_device* device = calloc(1, sizeof(*device));
@@ -2857,9 +2783,6 @@ ArhiDevice* wgpu_device_create(const ArhiDeviceDesc* desc)
     }
     device->base.vtable = &wgpu_device_vtable;
     if (!wgpu_device_initialize(device, desc)) {
-        // Mirrors the object destructor running on a partially
-        // initialized object: release whatever was created, then report
-        // failure (the caller logs the backend-level message).
         wgpu_device_release((ArhiDevice*)device);
         return NULL;
     }

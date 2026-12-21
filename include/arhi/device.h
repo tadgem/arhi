@@ -9,11 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// ---------------------------------------------------------------------------
-// Resource handles
-//
 // Handles are opaque 32-bit ids; 0 is the invalid handle.
-// ---------------------------------------------------------------------------
 
 typedef uint32_t ArhiBuffer;
 typedef uint32_t ArhiTexture;
@@ -34,29 +30,25 @@ static inline bool arhi_handle_valid(uint32_t handle)
     return handle != ARHI_HANDLE_INVALID;
 }
 
-// ---------------------------------------------------------------------------
-// Descriptors
-// ---------------------------------------------------------------------------
-
 typedef struct ArhiBufferDesc {
-    const char* label; // optional, borrowed; NULL or "" when unused
+    const char* label;
     uint64_t size;
-    uint32_t usage; // ARHI_BUFFER_USAGE_* mask
+    uint32_t usage;
     bool hostVisible;
 } ArhiBufferDesc;
 
 typedef struct ArhiTextureDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     uint32_t width;
     uint32_t height;
     ArhiFormat format;
-    uint32_t usage;       // ARHI_TEXTURE_USAGE_* mask
+    uint32_t usage;
     uint32_t mipLevels;   // 0 or 1 selects a single mip level
     uint32_t arrayLayers; // 0 or 1 selects a single array layer
 } ArhiTextureDesc;
 
 typedef struct ArhiSamplerDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     bool linear;
     bool repeat;
 } ArhiSamplerDesc;
@@ -80,7 +72,7 @@ typedef struct ArhiColorTargetState {
 } ArhiColorTargetState;
 
 typedef struct ArhiRenderPipelineDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     ArhiShaderModule vertexShader;
     ArhiShaderModule fragmentShader;
     const ArhiVertexBufferLayout* vertexBuffers;
@@ -96,14 +88,14 @@ typedef struct ArhiRenderPipelineDesc {
 } ArhiRenderPipelineDesc;
 
 typedef struct ArhiComputePipelineDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     ArhiShaderModule shader;
     ArhiPipelineLayout layout;
 } ArhiComputePipelineDesc;
 
 typedef struct ArhiShaderModuleDesc {
-    const char* label; // optional, borrowed
-    uint32_t stage;    // ARHI_SHADER_STAGE_* mask (single stage in practice)
+    const char* label;
+    uint32_t stage;
     ArhiShaderFormat format;
     const uint8_t* bytecode;
     size_t bytecodeSize;
@@ -112,7 +104,7 @@ typedef struct ArhiShaderModuleDesc {
 
 typedef struct ArhiBindGroupLayoutEntry {
     uint32_t binding;
-    uint32_t visibility; // ARHI_SHADER_STAGE_* mask
+    uint32_t visibility;
     ArhiBindingType type;
     // Used for SampledTexture (sample type/view dimension selection) and
     // StorageTexture (texture format/view dimension).
@@ -121,13 +113,13 @@ typedef struct ArhiBindGroupLayoutEntry {
 } ArhiBindGroupLayoutEntry;
 
 typedef struct ArhiBindGroupLayoutDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     const ArhiBindGroupLayoutEntry* entries;
     uint32_t entryCount;
 } ArhiBindGroupLayoutDesc;
 
 typedef struct ArhiPipelineLayoutDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     const ArhiBindGroupLayout* bindGroupLayouts;
     uint32_t bindGroupLayoutCount;
 } ArhiPipelineLayoutDesc;
@@ -147,7 +139,7 @@ typedef struct ArhiBindGroupEntry {
 } ArhiBindGroupEntry;
 
 typedef struct ArhiBindGroupDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     ArhiBindGroupLayout layout;
     const ArhiBindGroupEntry* entries;
     uint32_t entryCount;
@@ -157,7 +149,7 @@ typedef struct ArhiAccelerationStructureGeometry {
     ArhiBuffer vertexBuffer;
     uint64_t vertexBufferOffset;
     uint32_t vertexCount;
-    uint32_t vertexStride; // e.g. 12
+    uint32_t vertexStride;
     ArhiVertexFormat vertexFormat;
     ArhiBuffer indexBuffer;
     uint64_t indexBufferOffset;
@@ -167,7 +159,7 @@ typedef struct ArhiAccelerationStructureGeometry {
 } ArhiAccelerationStructureGeometry;
 
 typedef struct ArhiBottomLevelAccelerationStructureDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     const ArhiAccelerationStructureGeometry* geometries;
     uint32_t geometryCount;
 } ArhiBottomLevelAccelerationStructureDesc;
@@ -176,42 +168,35 @@ typedef struct ArhiTopLevelInstance {
     ArhiAccelerationStructure blas;
     ArhiMat4 transform;
     uint32_t instanceCustomIndex;
-    uint32_t mask; // e.g. 0xFF
+    uint32_t mask;
     uint32_t hitGroupIndex;
 } ArhiTopLevelInstance;
 
 typedef struct ArhiTopLevelAccelerationStructureDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     const ArhiTopLevelInstance* instances;
     uint32_t instanceCount;
 } ArhiTopLevelAccelerationStructureDesc;
 
 typedef struct ArhiRayTracingPipelineDesc {
-    const char* label; // optional, borrowed
+    const char* label;
     ArhiShaderModule rayGenerationShader;
     ArhiShaderModule missShader;
     ArhiShaderModule closestHitShader;
     ArhiPipelineLayout layout;
-    uint32_t maxRecursionDepth; // e.g. 1
+    uint32_t maxRecursionDepth;
 } ArhiRayTracingPipelineDesc;
 
 typedef struct ArhiRenderPassDesc {
     ArhiTextureView colorTarget;
     ArhiLoadOp colorLoadOp;
     ArhiStoreOp colorStoreOp;
-    float clearColor[4]; // e.g. {0, 0, 0, 1}
+    float clearColor[4];
     ArhiTextureView depthTarget; // ARHI_HANDLE_INVALID for no depth attachment
     ArhiLoadOp depthLoadOp;
     ArhiStoreOp depthStoreOp;
     float depthClearValue;
 } ArhiRenderPassDesc;
-
-// ---------------------------------------------------------------------------
-// Command encoder
-//
-// ArhiCommandEncoder is the base of every backend's encoder object; the
-// concrete object starts with this base and dispatches through the vtable.
-// ---------------------------------------------------------------------------
 
 typedef struct ArhiCommandEncoder ArhiCommandEncoder;
 
@@ -323,10 +308,6 @@ static inline void arhi_command_encoder_trace_rays(ArhiCommandEncoder* encoder,
     encoder->vtable->trace_rays(encoder, pipeline, bindGroup, width, height, depth);
 }
 
-// ---------------------------------------------------------------------------
-// Frame info
-// ---------------------------------------------------------------------------
-
 typedef struct ArhiFrameInfo {
     ArhiCommandEncoder* encoder;
     ArhiTextureView colorTarget;
@@ -335,15 +316,6 @@ typedef struct ArhiFrameInfo {
     uint32_t frameIndex;
     uint32_t slot;
 } ArhiFrameInfo;
-
-// ---------------------------------------------------------------------------
-// Device
-//
-// ArhiDevice is the base of every backend's device object; the concrete
-// object starts with this base and dispatches through the vtable. Devices
-// are created with arhi_device_create() and released with
-// arhi_device_destroy().
-// ---------------------------------------------------------------------------
 
 typedef struct ArhiDevice ArhiDevice;
 
@@ -356,14 +328,12 @@ typedef struct ArhiDeviceVtable {
     uint32_t (*height)(ArhiDevice* device);
     bool (*is_headless)(ArhiDevice* device);
 
-    // Releases every resource owned by the device and frees the device object.
     void (*destroy)(ArhiDevice* device);
 
     void (*resize)(ArhiDevice* device, uint32_t width, uint32_t height);
     void (*wait_idle)(ArhiDevice* device);
     ArhiAllocator* (*allocator)(ArhiDevice* device);
 
-    // Buffers and textures
     ArhiBuffer (*create_buffer)(ArhiDevice* device, const ArhiBufferDesc* desc);
     void (*destroy_buffer)(ArhiDevice* device, ArhiBuffer buffer);
     void (*update_buffer)(ArhiDevice* device, ArhiBuffer buffer, const void* data, size_t size,
@@ -384,7 +354,6 @@ typedef struct ArhiDeviceVtable {
     ArhiSampler (*create_sampler)(ArhiDevice* device, const ArhiSamplerDesc* desc);
     void (*destroy_sampler)(ArhiDevice* device, ArhiSampler sampler);
 
-    // Shaders and pipelines
     ArhiShaderModule (*create_shader_module)(ArhiDevice* device, const ArhiShaderModuleDesc* desc);
     void (*destroy_shader_module)(ArhiDevice* device, ArhiShaderModule shader);
     ArhiBindGroupLayout (*create_bind_group_layout)(ArhiDevice* device,
@@ -410,7 +379,6 @@ typedef struct ArhiDeviceVtable {
                                                           const ArhiRayTracingPipelineDesc* desc);
     void (*destroy_ray_tracing_pipeline)(ArhiDevice* device, ArhiRayTracingPipeline pipeline);
 
-    // Frame loop
     ArhiFrameInfo (*begin_frame)(ArhiDevice* device);
     void (*end_frame)(ArhiDevice* device);
 
@@ -429,7 +397,6 @@ struct ArhiDevice {
 // device could be created.
 ArhiDevice* arhi_device_create(const ArhiDeviceDesc* desc);
 
-// Releases every resource owned by the device and destroys it.
 void arhi_device_destroy(ArhiDevice* device);
 
 static inline ArhiBackend arhi_device_backend(ArhiDevice* device)

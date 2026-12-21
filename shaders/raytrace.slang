@@ -1,6 +1,3 @@
-// Vulkan-only ray traced textured triangle. The same MVP matrix used by the
-// raster example is inverted in the ray generation shader to unproject each
-// pixel into model space, so the triangle rotates in place identically.
 
 struct RayPayload
 {

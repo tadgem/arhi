@@ -1,6 +1,3 @@
-// Fullscreen triangle that copies a rendered/storage texture to the main
-// framebuffer. Built as a render pipeline so it can target swapchain images
-// on both Vulkan and WebGPU.
 
 [[vk::binding(0, 0)]] Texture2D<float4> sourceTexture;
 

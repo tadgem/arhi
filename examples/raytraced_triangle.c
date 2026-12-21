@@ -1,5 +1,3 @@
-// Ray traced triangle example (the destroyOutput/createOutput lambdas
-// become plain functions over a context struct).
 
 
 #include "args.h"
@@ -20,8 +18,6 @@ typedef struct ExampleVertex {
     float uv[2];
 } ExampleVertex;
 
-// State shared by the output-texture create/destroy helpers (mirrors the
-// variables captured by the callbacks).
 typedef struct RayTraceContext {
     ArhiDevice* device;
     ArhiBindGroupLayout bindGroupLayout;
@@ -329,7 +325,7 @@ int main(int argc, char** argv)
         ArhiBufferDesc desc;
         memset(&desc, 0, sizeof(desc));
         desc.label = "rt MVP uniform";
-        desc.size = 32 * sizeof(float); // mvp rows + inverse-mvp rows
+        desc.size = 32 * sizeof(float);
         desc.usage = ARHI_BUFFER_USAGE_UNIFORM;
         desc.hostVisible = true;
         ctx.uniformBuffers[i] = arhi_device_create_buffer(device, &desc);

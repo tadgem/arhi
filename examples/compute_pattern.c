@@ -1,5 +1,3 @@
-// Compute pattern example (the destroyOutput/createOutput lambdas become
-// plain functions over a context struct).
 
 
 #include "args.h"
@@ -18,8 +16,6 @@ typedef struct ComputeUniforms {
     float padding;
 } ComputeUniforms;
 
-// State shared by the output-texture create/destroy helpers (mirrors the
-// variables captured by the callbacks).
 typedef struct ComputeContext {
     ArhiDevice* device;
     ArhiBindGroupLayout bindGroupLayout;

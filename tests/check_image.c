@@ -1,5 +1,3 @@
-// Image coverage check for the render tests (stdio + malloc + fixed-size
-// token buffers).
 
 
 #include <ctype.h>
@@ -9,7 +7,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-// Upper bound for a header token; PPM header tokens are short numbers.
 #define TOKEN_MAX 64
 
 static bool skip_whitespace_and_comments(const uint8_t* data, size_t size, size_t* pos)
@@ -31,8 +28,6 @@ static bool skip_whitespace_and_comments(const uint8_t* data, size_t size, size_
     return false;
 }
 
-// Reads the next token into `token` (NUL-terminated). Returns false at end
-// of data or when a token does not fit in the buffer.
 static bool read_token(const uint8_t* data, size_t size, size_t* pos, char* token, size_t tokenSize)
 {
     if (!skip_whitespace_and_comments(data, size, pos)) {
@@ -59,7 +54,6 @@ static int int_abs(int value)
     return value < 0 ? -value : value;
 }
 
-// Reads the whole file into a malloc'd buffer; returns NULL on error.
 static uint8_t* read_file(const char* path, size_t* outSize)
 {
     FILE* file = fopen(path, "rb");

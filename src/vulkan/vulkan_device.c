@@ -1,12 +1,3 @@
-// Vulkan device backend; mirrors vk::VulkanDevice and vk::VulkanCommandEncoder
-// from the earlier implementation line-for-line (same log messages, same
-// control flow, same Vulkan call sequences).
-//
-// Differences forced by the language conversion:
-// - std::function capture lambdas become (record function, context) pairs.
-// - std::vector/std::string members become dynamic arrays / owned C strings.
-// - Descriptor `label` fields are dropped: the earlier code stored them
-//   write-only (never read back).
 
 #include "vulkan_device.h"
 
@@ -24,12 +15,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-// ---------------------------------------------------------------------------
-// Slot structs
-//
 // Every slot struct begins with `bool alive` as required by the slot-array
 // helpers in common/slots.h.
-// ---------------------------------------------------------------------------
 
 typedef struct vk_buffer_slot {
     bool alive;
@@ -72,7 +59,7 @@ typedef struct vk_shader_module_slot {
     bool alive;
     VkShaderModule module;
     uint32_t stage;
-    char* entryPoint; // owned duplicate; used as the pipeline stage pName
+    char* entryPoint;
 } vk_shader_module_slot;
 
 typedef struct vk_pipeline_slot {
@@ -85,7 +72,7 @@ typedef struct vk_pipeline_slot {
 typedef struct vk_bind_group_layout_slot {
     bool alive;
     VkDescriptorSetLayout layout;
-    ArhiBindGroupLayoutEntry* entries; // owned copy
+    ArhiBindGroupLayoutEntry* entries;
     uint32_t entryCount;
 } vk_bind_group_layout_slot;
 
@@ -107,7 +94,7 @@ typedef struct vk_bind_group_slot {
     bool alive;
     VkDescriptorSet set;
     VkDescriptorPool pool;
-    vk_bind_group_resource* resources; // owned copy
+    vk_bind_group_resource* resources;
     uint32_t resourceCount;
 } vk_bind_group_slot;
 
@@ -132,10 +119,6 @@ typedef struct vk_ray_tracing_pipeline_slot {
     VkStridedDeviceAddressRegionKHR callableRegion;
 } vk_ray_tracing_pipeline_slot;
 
-// ---------------------------------------------------------------------------
-// Device and encoder objects
-// ---------------------------------------------------------------------------
-
 typedef struct vk_device {
     // First member: castable to ArhiDevice*.
     ArhiDevice base;
@@ -144,13 +127,12 @@ typedef struct vk_device {
     bool headless;
     bool enableValidationRequested; // desc.enableValidation, stored before instance creation
     bool validationEnabled;
-    char* applicationName; // owned; NULL selects the "arhi" default
-    char* deviceName;      // owned copy of deviceProperties.deviceName
+    char* applicationName;
+    char* deviceName;
     ArhiNativeWindow window;
     uint32_t descWidth;
     uint32_t descHeight;
 
-    // Instance / device state
     VkInstance instance;
     VkDebugUtilsMessengerEXT debugMessenger;
     VkSurfaceKHR surface;
@@ -175,7 +157,6 @@ typedef struct vk_device {
 
     vk_allocator* allocator;
 
-    // Swapchain / frame targets
     VkSwapchainKHR swapchain;
     VkFormat swapchainVkFormat;
     ArhiFormat colorFormat;
@@ -191,7 +172,6 @@ typedef struct vk_device {
     uint32_t renderFinishedSemaphoreCap;
     bool swapchainOutOfDate;
 
-    // Frame loop
     VkCommandPool commandPools[ARHI_MAX_FRAMES_IN_FLIGHT];
     VkCommandBuffer commandBuffers[ARHI_MAX_FRAMES_IN_FLIGHT];
     VkFence inFlightFences[ARHI_MAX_FRAMES_IN_FLIGHT];
@@ -206,7 +186,6 @@ typedef struct vk_device {
     uint32_t currentFrameTexture;
     uint32_t lastFrameTexture;
 
-    // Resource slots
     ArhiSlotArray buffers;
     ArhiSlotArray textures;
     ArhiSlotArray textureViews;
@@ -228,14 +207,13 @@ typedef struct vk_command_encoder {
     VkCommandBuffer commandBuffer;
     VkPipelineBindPoint currentBindPoint;
     VkPipelineLayout currentPipelineLayout;
-    vk_pipeline_slot* currentPipelineSlot; // stored for parity with the encoder
+    vk_pipeline_slot* currentPipelineSlot;
     ArhiBindGroup boundBindGroups[4];
     bool renderPassActive;
     bool computePassActive;
-    uint32_t renderTargetTexture; // stored for parity with the encoder
+    uint32_t renderTargetTexture;
 } vk_command_encoder;
 
-// Immediate-submit record contexts (replace the earlier capture callbacks).
 typedef struct vk_buffer_copy_context {
     vk_device* device;
     VkBuffer staging;
@@ -270,10 +248,6 @@ typedef struct vk_as_build_context {
 } vk_as_build_context;
 
 typedef void (*vk_immediate_record_fn)(VkCommandBuffer commandBuffer, void* context);
-
-// ---------------------------------------------------------------------------
-// Forward declarations
-// ---------------------------------------------------------------------------
 
 static uint64_t align_up(uint64_t value, uint64_t alignment);
 static uint32_t clamp_u32(uint32_t value, uint32_t lo, uint32_t hi);
@@ -343,8 +317,6 @@ static bool recreate_swapchain(vk_device* device);
 static void vk_resize(vk_device* device, uint32_t width, uint32_t height);
 static void vk_wait_idle(vk_device* device);
 
-// Internal (vk_device*) resource implementations; the public vtable wrappers
-// below cast ArhiDevice* to vk_device* and forward to these.
 static ArhiBuffer vk_create_buffer(vk_device* device, const ArhiBufferDesc* desc);
 static void vk_destroy_buffer(vk_device* device, ArhiBuffer buffer);
 static void vk_update_buffer(vk_device* device, ArhiBuffer buffer, const void* data, size_t size, uint64_t offset);
@@ -380,7 +352,6 @@ static ArhiFrameInfo vk_begin_frame(vk_device* device);
 static void vk_end_frame(vk_device* device);
 static bool vk_readback_frame(vk_device* device, uint8_t* pixels, size_t capacity);
 
-// Public vtable wrappers (ArhiDevice* signatures).
 static ArhiBackend vk_backend(ArhiDevice* device);
 static const char* vk_device_name(ArhiDevice* device);
 static bool vk_supports_ray_tracing(ArhiDevice* device);
@@ -432,10 +403,6 @@ static void vk_public_destroy_ray_tracing_pipeline(ArhiDevice* device, ArhiRayTr
 static ArhiFrameInfo vk_public_begin_frame(ArhiDevice* device);
 static void vk_public_end_frame(ArhiDevice* device);
 static bool vk_public_readback_frame(ArhiDevice* device, uint8_t* pixels, size_t capacity);
-
-// ---------------------------------------------------------------------------
-// Small helpers
-// ---------------------------------------------------------------------------
 
 static uint64_t align_up(uint64_t value, uint64_t alignment)
 {
@@ -773,10 +740,6 @@ static bool push_handle(uint32_t** array, uint32_t* count, uint32_t* cap, uint32
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Device slot lookups and image layout transitions
-// ---------------------------------------------------------------------------
-
 static vk_texture_slot* texture_slot(vk_device* device, uint32_t texture)
 {
     return ARHI_SLOT_GET(device->textures, vk_texture_slot, texture);
@@ -875,10 +838,6 @@ static VkDeviceAddress acceleration_structure_address(vk_device* device, uint32_
     info.accelerationStructure = slot->handle;
     return device->getAccelerationStructureDeviceAddress(device->deviceHandle, &info);
 }
-
-// ---------------------------------------------------------------------------
-// Immediate submissions (replace the earlier capture callbacks)
-// ---------------------------------------------------------------------------
 
 static void submit_immediate(vk_device* device, vk_immediate_record_fn record, void* context)
 {
@@ -984,10 +943,6 @@ static void record_build_acceleration_structures(VkCommandBuffer commandBuffer, 
     ctx->device->cmdBuildAccelerationStructures(commandBuffer, 1, &ctx->buildInfo, ctx->pRanges);
 }
 
-// ---------------------------------------------------------------------------
-// Internal buffer helpers
-// ---------------------------------------------------------------------------
-
 static bool create_vk_buffer(vk_device* device, uint64_t size, VkBufferUsageFlags usage,
                              VkMemoryPropertyFlags requiredProperties, VkMemoryPropertyFlags preferredProperties,
                              VkBuffer* outBuffer, vk_allocation* outAllocation, void** outMapped)
@@ -1052,10 +1007,6 @@ static void destroy_vk_buffer(vk_device* device, VkBuffer buffer, vk_allocation 
         vk_allocator_free(device->allocator, allocation);
     }
 }
-
-// ---------------------------------------------------------------------------
-// Command encoder
-// ---------------------------------------------------------------------------
 
 static void vk_encoder_begin_render_pass(ArhiCommandEncoder* base, const ArhiRenderPassDesc* desc)
 {
@@ -1467,10 +1418,6 @@ static void vk_encoder_on_end_frame(vk_command_encoder* encoder)
     encoder->currentPipelineLayout = VK_NULL_HANDLE;
     encoder->currentPipelineSlot = NULL;
 }
-
-// ---------------------------------------------------------------------------
-// Device setup
-// ---------------------------------------------------------------------------
 
 static bool create_instance_and_surface(vk_device* device)
 {
@@ -2223,10 +2170,6 @@ static void vk_wait_idle(vk_device* device)
     }
 }
 
-// ---------------------------------------------------------------------------
-// Buffers
-// ---------------------------------------------------------------------------
-
 static ArhiBuffer vk_create_buffer(vk_device* device, const ArhiBufferDesc* desc)
 {
     if (desc->size == 0) {
@@ -2350,10 +2293,6 @@ static void vk_update_buffer(vk_device* device, ArhiBuffer buffer, const void* d
     submit_immediate(device, record_buffer_copy, &ctx);
     destroy_vk_buffer(device, staging, stagingAllocation);
 }
-
-// ---------------------------------------------------------------------------
-// Textures
-// ---------------------------------------------------------------------------
 
 static ArhiTexture vk_create_texture(vk_device* device, const ArhiTextureDesc* desc)
 {
@@ -2596,10 +2535,6 @@ static void vk_destroy_texture_view(vk_device* device, ArhiTextureView view)
     slot->view = VK_NULL_HANDLE;
 }
 
-// ---------------------------------------------------------------------------
-// Samplers
-// ---------------------------------------------------------------------------
-
 static ArhiSampler vk_create_sampler(vk_device* device, const ArhiSamplerDesc* desc)
 {
     VkSamplerCreateInfo samplerInfo;
@@ -2647,10 +2582,6 @@ static void vk_destroy_sampler(vk_device* device, ArhiSampler sampler)
     slot->sampler = VK_NULL_HANDLE;
 }
 
-// ---------------------------------------------------------------------------
-// Shaders
-// ---------------------------------------------------------------------------
-
 static ArhiShaderModule vk_create_shader_module(vk_device* device, const ArhiShaderModuleDesc* desc)
 {
     if (desc->format != ARHI_SHADER_FORMAT_SPIRV) {
@@ -2661,7 +2592,6 @@ static ArhiShaderModule vk_create_shader_module(vk_device* device, const ArhiSha
         ARHI_LOG_ERROR("vulkan", "createShaderModule: SPIR-V bytecode size must be non-zero and 4-byte aligned");
         return ARHI_HANDLE_INVALID;
     }
-    // Copy into a suitably aligned uint32_t buffer (mirrors the earlier vector copy).
     uint32_t* words = malloc(desc->bytecodeSize);
     if (words == NULL) {
         ARHI_LOG_ERROR("vulkan", "createShaderModule: out of memory");
@@ -2714,10 +2644,6 @@ static void vk_destroy_shader_module(vk_device* device, ArhiShaderModule shader)
     slot->module = VK_NULL_HANDLE;
     slot->entryPoint = NULL;
 }
-
-// ---------------------------------------------------------------------------
-// Bind group layouts and pipeline layouts
-// ---------------------------------------------------------------------------
 
 static ArhiBindGroupLayout vk_create_bind_group_layout(vk_device* device, const ArhiBindGroupLayoutDesc* desc)
 {
@@ -2853,10 +2779,6 @@ static void vk_destroy_pipeline_layout(vk_device* device, ArhiPipelineLayout lay
     slot->layout = VK_NULL_HANDLE;
 }
 
-// ---------------------------------------------------------------------------
-// Pipelines
-// ---------------------------------------------------------------------------
-
 static ArhiPipeline vk_create_render_pipeline(vk_device* device, const ArhiRenderPipelineDesc* desc)
 {
     vk_shader_module_slot* vertexShader = ARHI_SLOT_GET(device->shaderModules, vk_shader_module_slot, desc->vertexShader);
@@ -2879,7 +2801,6 @@ static ArhiPipeline vk_create_render_pipeline(vk_device* device, const ArhiRende
     stages[1].module = fragmentShader->module;
     stages[1].pName = fragmentShader->entryPoint;
 
-    // Count the vertex inputs, then build binding/attribute description arrays.
     uint32_t attributeCount = 0;
     for (uint32_t binding = 0; binding < desc->vertexBufferCount; ++binding) {
         attributeCount += desc->vertexBuffers[binding].attributeCount;
@@ -3090,10 +3011,6 @@ static void vk_destroy_pipeline(vk_device* device, ArhiPipeline pipeline)
     slot->alive = false;
     slot->pipeline = VK_NULL_HANDLE;
 }
-
-// ---------------------------------------------------------------------------
-// Bind groups
-// ---------------------------------------------------------------------------
 
 static ArhiBindGroup vk_create_bind_group(vk_device* device, const ArhiBindGroupDesc* desc)
 {
@@ -3355,10 +3272,6 @@ static void vk_destroy_bind_group(vk_device* device, ArhiBindGroup bindGroup)
     slot->resources = NULL;
     slot->resourceCount = 0;
 }
-
-// ---------------------------------------------------------------------------
-// Acceleration structures
-// ---------------------------------------------------------------------------
 
 static ArhiAccelerationStructure vk_create_bottom_level_acceleration_structure(
     vk_device* device, const ArhiBottomLevelAccelerationStructureDesc* desc)
@@ -3727,10 +3640,6 @@ static void vk_destroy_acceleration_structure(vk_device* device, ArhiAcceleratio
     slot->size = 0;
 }
 
-// ---------------------------------------------------------------------------
-// Ray tracing pipelines
-// ---------------------------------------------------------------------------
-
 static ArhiRayTracingPipeline vk_create_ray_tracing_pipeline(vk_device* device,
                                                              const ArhiRayTracingPipelineDesc* desc)
 {
@@ -3887,10 +3796,6 @@ static void vk_destroy_ray_tracing_pipeline(vk_device* device, ArhiRayTracingPip
     slot->sbtAllocation.blockIndex = VK_ALLOCATION_INVALID_BLOCK;
     slot->sbtAddress = 0;
 }
-
-// ---------------------------------------------------------------------------
-// Frame loop and readback
-// ---------------------------------------------------------------------------
 
 static ArhiFrameInfo vk_begin_frame(vk_device* device)
 {
@@ -4086,17 +3991,12 @@ static bool vk_readback_frame(vk_device* device, uint8_t* pixels, size_t capacit
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Teardown
-// ---------------------------------------------------------------------------
-
 static void destroy_all_resources(vk_device* device)
 {
     if (device->deviceHandle == VK_NULL_HANDLE) {
         return;
     }
 
-    // Bind groups
     for (uint32_t i = 0; i < device->bindGroups.count; ++i) {
         vk_bind_group_slot* slot = &((vk_bind_group_slot*)device->bindGroups.items)[i];
         if (slot->alive) {
@@ -4113,7 +4013,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->bindGroups.count = 0;
 
-    // Ray tracing pipelines
     for (uint32_t i = 0; i < device->rayTracingPipelines.count; ++i) {
         vk_ray_tracing_pipeline_slot* slot = &((vk_ray_tracing_pipeline_slot*)device->rayTracingPipelines.items)[i];
         if (slot->alive) {
@@ -4130,7 +4029,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->rayTracingPipelines.count = 0;
 
-    // Pipelines
     for (uint32_t i = 0; i < device->pipelines.count; ++i) {
         vk_pipeline_slot* slot = &((vk_pipeline_slot*)device->pipelines.items)[i];
         if (slot->alive) {
@@ -4143,7 +4041,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->pipelines.count = 0;
 
-    // Acceleration structures
     for (uint32_t i = 0; i < device->accelerationStructures.count; ++i) {
         vk_acceleration_structure_slot* slot =
             &((vk_acceleration_structure_slot*)device->accelerationStructures.items)[i];
@@ -4161,7 +4058,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->accelerationStructures.count = 0;
 
-    // Pipeline layouts
     for (uint32_t i = 0; i < device->pipelineLayouts.count; ++i) {
         vk_pipeline_layout_slot* slot = &((vk_pipeline_layout_slot*)device->pipelineLayouts.items)[i];
         if (slot->alive && slot->layout != VK_NULL_HANDLE) {
@@ -4171,7 +4067,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->pipelineLayouts.count = 0;
 
-    // Bind group layouts
     for (uint32_t i = 0; i < device->bindGroupLayouts.count; ++i) {
         vk_bind_group_layout_slot* slot = &((vk_bind_group_layout_slot*)device->bindGroupLayouts.items)[i];
         if (slot->alive && slot->layout != VK_NULL_HANDLE) {
@@ -4185,7 +4080,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->bindGroupLayouts.count = 0;
 
-    // Shader modules
     for (uint32_t i = 0; i < device->shaderModules.count; ++i) {
         vk_shader_module_slot* slot = &((vk_shader_module_slot*)device->shaderModules.items)[i];
         if (slot->alive && slot->module != VK_NULL_HANDLE) {
@@ -4198,7 +4092,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->shaderModules.count = 0;
 
-    // Samplers
     for (uint32_t i = 0; i < device->samplers.count; ++i) {
         vk_sampler_slot* slot = &((vk_sampler_slot*)device->samplers.items)[i];
         if (slot->alive && slot->sampler != VK_NULL_HANDLE) {
@@ -4209,7 +4102,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->samplers.count = 0;
 
-    // Texture views
     for (uint32_t i = 0; i < device->textureViews.count; ++i) {
         vk_texture_view_slot* slot = &((vk_texture_view_slot*)device->textureViews.items)[i];
         if (slot->alive && slot->view != VK_NULL_HANDLE) {
@@ -4220,7 +4112,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->textureViews.count = 0;
 
-    // Textures
     for (uint32_t i = 0; i < device->textures.count; ++i) {
         vk_texture_slot* slot = &((vk_texture_slot*)device->textures.items)[i];
         if (slot->alive) {
@@ -4238,7 +4129,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->textures.count = 0;
 
-    // Buffers
     for (uint32_t i = 0; i < device->buffers.count; ++i) {
         vk_buffer_slot* slot = &((vk_buffer_slot*)device->buffers.items)[i];
         if (slot->alive) {
@@ -4254,10 +4144,6 @@ static void destroy_all_resources(vk_device* device)
     }
     device->buffers.count = 0;
 }
-
-// ---------------------------------------------------------------------------
-// Initialization
-// ---------------------------------------------------------------------------
 
 static bool vk_device_initialize(vk_device* device, const ArhiDeviceDesc* desc)
 {
@@ -4280,7 +4166,7 @@ static bool vk_device_initialize(vk_device* device, const ArhiDeviceDesc* desc)
 
     device->allocator = vk_allocator_create(device->deviceHandle, device->physicalDevice);
     if (device->allocator == NULL) {
-        return false; // vk_allocator_create already logged the reason
+        return false;
     }
 
     if (device->hasRayTracing) {
@@ -4325,10 +4211,6 @@ static bool vk_device_initialize(vk_device* device, const ArhiDeviceDesc* desc)
     return true;
 }
 
-// ---------------------------------------------------------------------------
-// Public vtable wrappers
-// ---------------------------------------------------------------------------
-
 static ArhiBackend vk_backend(ArhiDevice* device)
 {
     (void)device;
@@ -4366,8 +4248,6 @@ static bool vk_is_headless(ArhiDevice* device)
     return ((vk_device*)device)->headless;
 }
 
-// Mirrors the destructor: wait, tear down swapchain/command/resources,
-// destroy the Vulkan objects, then free owned C storage.
 static void vk_device_release(ArhiDevice* device)
 {
     vk_device* dev = (vk_device*)device;
@@ -4646,10 +4526,6 @@ static const ArhiDeviceVtable vk_device_vtable = {
     vk_public_readback_frame,
 };
 
-// ---------------------------------------------------------------------------
-// Entry point
-// ---------------------------------------------------------------------------
-
 ArhiDevice* vk_device_create(const ArhiDeviceDesc* desc)
 {
     vk_device* device = calloc(1, sizeof(*device));
@@ -4658,9 +4534,6 @@ ArhiDevice* vk_device_create(const ArhiDeviceDesc* desc)
     }
     device->base.vtable = &vk_device_vtable;
     if (!vk_device_initialize(device, desc)) {
-        // Mirrors the object destructor running on a partially
-        // initialized object: release whatever was created, then report
-        // failure (the caller logs the backend-level message).
         vk_device_release((ArhiDevice*)device);
         return NULL;
     }

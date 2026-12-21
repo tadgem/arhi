@@ -1,6 +1,3 @@
-// Command-line parsing for the example applications; mirrors
-// arhi_example::parseOptions from the earlier implementation, including
-// the exact messages.
 
 #include "args.h"
 
@@ -23,8 +20,6 @@ void example_print_usage(const char* application)
         application);
 }
 
-// Advances *index past the option and returns its value, or NULL when the
-// value is missing (mirrors the requireValue lambda).
 static const char* require_value(int argc, char** argv, int* index)
 {
     if (*index + 1 >= argc) {

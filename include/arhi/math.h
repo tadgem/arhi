@@ -9,10 +9,6 @@
 
 #define ARHI_PI 3.14159265358979323846f
 
-// ---------------------------------------------------------------------------
-// Vec3
-// ---------------------------------------------------------------------------
-
 typedef struct ArhiVec3 {
     float x;
     float y;
@@ -64,10 +60,8 @@ static inline ArhiVec3 arhi_vec3_normalize(ArhiVec3 v)
     return arhi_vec3_scale(v, 1.0f / len);
 }
 
-// ---------------------------------------------------------------------------
 // Mat4 (column-major: element (column, row) lives at m[column * 4 + row])
 // Vectors are column vectors, so transforms compose as M * v and parent * child.
-// ---------------------------------------------------------------------------
 
 typedef struct ArhiMat4 {
     float m[16];
@@ -152,7 +146,6 @@ static inline ArhiMat4 arhi_mat4_rotation_z(float radians)
     return r;
 }
 
-// Right-handed look-at matrix.
 static inline ArhiMat4 arhi_mat4_look_at(ArhiVec3 eye, ArhiVec3 target, ArhiVec3 up)
 {
     const ArhiVec3 f = arhi_vec3_normalize(arhi_vec3_sub(target, eye));

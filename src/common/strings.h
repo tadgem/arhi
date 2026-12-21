@@ -9,7 +9,6 @@
 // Small string-allocation helpers (kept local so the library builds under
 // strict -std=c11 without POSIX feature macros).
 
-// NUL-terminated copy of s; NULL when s is NULL or allocation fails.
 static inline char* arhi_dup_string(const char* s)
 {
     if (s == NULL) {
@@ -23,7 +22,6 @@ static inline char* arhi_dup_string(const char* s)
     return copy;
 }
 
-// Copy of the first len bytes of s, NUL-terminated; NULL on allocation failure.
 static inline char* arhi_dup_range(const char* s, size_t len)
 {
     char* copy = malloc(len + 1u);
@@ -34,7 +32,6 @@ static inline char* arhi_dup_range(const char* s, size_t len)
     return copy;
 }
 
-// Heap-allocated printf-style string; NULL on allocation failure or bad format.
 static inline char* arhi_format(const char* format, ...)
 {
     va_list args;

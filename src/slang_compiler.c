@@ -1,9 +1,3 @@
-// In-process Slang shader compiler (plain C).
-//
-// Mirrors the earlier implementation exactly: the Slang SDK's COM-style
-// interfaces are driven through the ABI mirror in slang/slang_c.h, and every
-// diagnostic/error string, release order and bytecode post-processing step
-// matches the earlier behavior byte-for-byte.
 
 #include "arhi/shader_compiler.h"
 
@@ -32,13 +26,6 @@ void arhi_shader_compile_result_free(ArhiShaderCompileResult* result)
     memset(result, 0, sizeof(*result));
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-// Appends a Slang diagnostics blob to the owned result string, mirroring the
-// appendDiagnostics: when the output is non-empty the blob is separated
-// by a newline, and the blob is always released afterwards.
 static void append_diagnostics(char** output, slang_blob** diagnostics)
 {
     slang_blob* blob = *diagnostics;
@@ -64,8 +51,6 @@ static void append_diagnostics(char** output, slang_blob** diagnostics)
     }
 }
 
-// Joins two owned diagnostic fragments with an append operation:
-// a newline is inserted between them when the first fragment is non-empty.
 static char* concat_diagnostics(const char* existing, const char* extra)
 {
     const size_t existingLen = existing != NULL ? strlen(existing) : 0;
@@ -85,10 +70,6 @@ static char* concat_diagnostics(const char* existing, const char* extra)
     merged[pos + extraLen] = '\0';
     return merged;
 }
-
-// ---------------------------------------------------------------------------
-// Compile core
-// ---------------------------------------------------------------------------
 
 static ArhiShaderCompileResult compile_source_impl(ArhiSlangCompiler* compiler,
                                                    const char* source,
@@ -250,7 +231,6 @@ static ArhiShaderCompileResult compile_source_impl(ArhiSlangCompiler* compiler,
     }
 
 cleanup:
-    // Release order mirrors the earlier implementation exactly.
     if (code != NULL) {
         slang_release(code);
     }
@@ -273,10 +253,6 @@ cleanup:
     return result;
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
 ArhiSlangCompiler* arhi_slang_compiler_create(void)
 {
     ArhiSlangCompiler* compiler = calloc(1, sizeof(*compiler));
@@ -284,8 +260,6 @@ ArhiSlangCompiler* arhi_slang_compiler_create(void)
         return NULL;
     }
 
-    // Mirrors the slang::createGlobalSession() default descriptor:
-    // structureSize/apiVersion/minLanguageVersion come from the NSDMI values.
     slang_global_session_desc desc;
     memset(&desc, 0, sizeof(desc));
     desc.structure_size = sizeof(desc);
@@ -404,7 +378,6 @@ ArhiShaderCompileResult arhi_slang_compiler_compile_file(ArhiSlangCompiler* comp
     }
     source[len] = '\0';
 
-    // Derive moduleName / parentPath like the earlier string version.
     char* moduleName = arhi_dup_string(path);
     char* parentPath = NULL;
     const char* lastSlash = NULL;

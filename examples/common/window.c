@@ -1,6 +1,3 @@
-// GLFW window wrapper for the example applications; mirrors
-// arhi_example::Window and arhi_example::writePpm from the earlier
-// implementation (same messages, same behaviour).
 
 #include "window.h"
 

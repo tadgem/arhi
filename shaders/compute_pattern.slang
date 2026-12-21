@@ -1,5 +1,3 @@
-// Compute shader that fills a storage texture with an animated procedural
-// pattern. The texture is then blitted to the main framebuffer.
 
 struct Uniforms
 {

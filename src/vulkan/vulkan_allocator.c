@@ -1,5 +1,3 @@
-// Suballocating VkDeviceMemory allocator; mirrors vk::VulkanAllocator from
-// the earlier implementation line-for-line.
 
 #include "vulkan_allocator.h"
 
@@ -60,10 +58,6 @@ static uint64_t max_u64(uint64_t a, uint64_t b)
     return a > b ? a : b;
 }
 
-// ---------------------------------------------------------------------------
-// ArhiAllocator vtable implementations
-// ---------------------------------------------------------------------------
-
 static const char* vk_allocator_name(ArhiAllocator* allocator)
 {
     (void)allocator;
@@ -96,10 +90,6 @@ static const ArhiAllocatorVtable vk_allocator_vtable = {
     vk_allocator_stats,
     vk_allocator_set_block_size,
 };
-
-// ---------------------------------------------------------------------------
-// Free-range list helpers
-// ---------------------------------------------------------------------------
 
 static bool free_ranges_reserve(vk_block* block, uint32_t minCount)
 {
@@ -135,10 +125,6 @@ static void free_ranges_remove(vk_block* block, uint32_t index)
     --block->freeRangeCount;
 }
 
-// ---------------------------------------------------------------------------
-// Internal allocator methods
-// ---------------------------------------------------------------------------
-
 static uint32_t find_memory_type(vk_allocator* allocator, uint32_t typeBits,
                                  VkMemoryPropertyFlags requiredProperties,
                                  VkMemoryPropertyFlags preferredProperties)
@@ -156,8 +142,6 @@ static uint32_t find_memory_type(vk_allocator* allocator, uint32_t typeBits,
         }
         int score = 0;
         if (preferredProperties != 0) {
-            // Prefer a type that has all preferred bits; otherwise prefer as
-            // many of them as possible.
             if ((flags & preferredProperties) == preferredProperties) {
                 score = 100;
             } else {
@@ -287,7 +271,6 @@ static bool try_allocate_from_block(vk_allocator* allocator, vk_block* block,
             continue;
         }
 
-        // Split the free range around the allocation.
         if (!free_ranges_reserve(block, block->freeRangeCount + 1u)) {
             return false;
         }
@@ -310,10 +293,6 @@ static bool try_allocate_from_block(vk_allocator* allocator, vk_block* block,
     }
     return false;
 }
-
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
 
 vk_allocator* vk_allocator_create(VkDevice device, VkPhysicalDevice physicalDevice)
 {
@@ -415,7 +394,6 @@ void vk_allocator_free(vk_allocator* allocator, vk_allocation allocation)
     vk_block* block = &allocator->blocks[allocation.blockIndex];
     const uint64_t rangeStart = allocation.offset;
 
-    // Insert and coalesce with neighbours.
     uint32_t i = 0;
     while (i < block->freeRangeCount && block->freeRanges[i].offset < rangeStart) {
         ++i;
@@ -426,13 +404,11 @@ void vk_allocator_free(vk_allocator* allocator, vk_allocation allocation)
     const vk_free_range inserted = { rangeStart, allocation.size };
     free_ranges_insert(block, i, inserted);
 
-    // Merge with next.
     if (i + 1u < block->freeRangeCount &&
         block->freeRanges[i].offset + block->freeRanges[i].size == block->freeRanges[i + 1].offset) {
         block->freeRanges[i].size += block->freeRanges[i + 1].size;
         free_ranges_remove(block, i + 1u);
     }
-    // Merge with previous.
     if (i > 0u &&
         block->freeRanges[i - 1u].offset + block->freeRanges[i - 1u].size == block->freeRanges[i].offset) {
         block->freeRanges[i - 1u].size += block->freeRanges[i].size;

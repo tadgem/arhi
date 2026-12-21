@@ -1,4 +1,3 @@
-// Raster triangle example.
 
 
 #include "args.h"

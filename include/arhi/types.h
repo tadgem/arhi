@@ -5,24 +5,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// ---------------------------------------------------------------------------
-// Backends
-// ---------------------------------------------------------------------------
-
 typedef enum ArhiBackend {
     ARHI_BACKEND_AUTO = 0,
     ARHI_BACKEND_VULKAN = 1,
     ARHI_BACKEND_WEBGPU = 2,
 } ArhiBackend;
 
-// Returns "vulkan", "webgpu" or "auto" for the given backend.
 const char* arhi_backend_name(ArhiBackend backend);
 
 #define ARHI_MAX_FRAMES_IN_FLIGHT 2u
-
-// ---------------------------------------------------------------------------
-// Pixel formats
-// ---------------------------------------------------------------------------
 
 typedef enum ArhiFormat {
     ARHI_FORMAT_UNDEFINED = 0,
@@ -37,12 +28,7 @@ typedef enum ArhiFormat {
     ARHI_FORMAT_D32_FLOAT,
 } ArhiFormat;
 
-// Bytes per pixel for the given format (0 for ARHI_FORMAT_UNDEFINED).
 uint32_t arhi_format_pixel_size(ArhiFormat format);
-
-// ---------------------------------------------------------------------------
-// Index / vertex formats
-// ---------------------------------------------------------------------------
 
 typedef enum ArhiIndexFormat {
     ARHI_INDEX_FORMAT_U16 = 0,
@@ -79,21 +65,12 @@ typedef enum ArhiCompareOp {
     ARHI_COMPARE_OP_NEVER,
 } ArhiCompareOp;
 
-// Bytes per vertex attribute element (0 for unknown formats).
 uint32_t arhi_vertex_format_size(ArhiVertexFormat format);
-
-// ---------------------------------------------------------------------------
-// Shader formats
-// ---------------------------------------------------------------------------
 
 typedef enum ArhiShaderFormat {
     ARHI_SHADER_FORMAT_SPIRV = 0,
     ARHI_SHADER_FORMAT_WGSL,
 } ArhiShaderFormat;
-
-// ---------------------------------------------------------------------------
-// Topology / culling / binding / render pass ops
-// ---------------------------------------------------------------------------
 
 typedef enum ArhiPrimitiveTopology {
     ARHI_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST = 0,
@@ -127,10 +104,6 @@ typedef enum ArhiStoreOp {
     ARHI_STORE_OP_DISCARD,
 } ArhiStoreOp;
 
-// ---------------------------------------------------------------------------
-// Usage flags (bit masks)
-// ---------------------------------------------------------------------------
-
 #define ARHI_BUFFER_USAGE_NONE     0u
 #define ARHI_BUFFER_USAGE_VERTEX   (1u << 0)
 #define ARHI_BUFFER_USAGE_INDEX    (1u << 1)
@@ -156,15 +129,10 @@ typedef enum ArhiStoreOp {
 #define ARHI_SHADER_STAGE_ANY_HIT     (1u << 6)
 #define ARHI_SHADER_STAGE_INTERSECTION (1u << 7)
 
-// True when every bit in `flag` is set in `value`.
 static inline bool arhi_has_flag(uint32_t value, uint32_t flag)
 {
     return (value & flag) != 0u;
 }
-
-// ---------------------------------------------------------------------------
-// Native windows
-// ---------------------------------------------------------------------------
 
 typedef enum ArhiNativeWindowType {
     ARHI_NATIVE_WINDOW_TYPE_NONE = 0,
@@ -183,22 +151,14 @@ typedef struct ArhiNativeWindow {
     uint32_t height;
 } ArhiNativeWindow;
 
-// ---------------------------------------------------------------------------
-// Device descriptor
-// ---------------------------------------------------------------------------
-
 typedef struct ArhiDeviceDesc {
-    ArhiBackend backend;          // ARHI_BACKEND_AUTO
+    ArhiBackend backend;
     const char* applicationName;  // borrowed; NULL selects "arhi"
     bool enableValidation;
     ArhiNativeWindow window;      // type NONE selects headless offscreen rendering
-    uint32_t width;               // e.g. 1280
-    uint32_t height;              // e.g. 720
+    uint32_t width;
+    uint32_t height;
 } ArhiDeviceDesc;
-
-// ---------------------------------------------------------------------------
-// Allocation statistics
-// ---------------------------------------------------------------------------
 
 typedef struct ArhiAllocationStats {
     uint64_t allocatedBytes;

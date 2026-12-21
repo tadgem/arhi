@@ -1,9 +1,3 @@
-// glTF model example: loads a glTF 2.0 model (GLB, or glTF + external
-// buffers) with cgltf -- vendored under examples/third_party/cgltf as an
-// example-only dependency, never linked into the arhi library -- merges every
-// triangle primitive into a single vertex/index pair, and spins the result
-// around the Y axis exactly like the triangle examples: the same time-based
-// rotation, camera, and pattern-texture shading (shaders/triangle.slang).
 
 #define _POSIX_C_SOURCE 200809L
 
@@ -24,23 +18,19 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-// Same interleaved layout as the triangle examples: position, color, uv.
 typedef struct ExampleVertex {
     float position[3];
     float color[3];
     float uv[2];
 } ExampleVertex;
 
-// Merged mesh built from the glTF primitives.
 typedef struct ExampleMesh {
-    ExampleVertex* vertices; // owned
+    ExampleVertex* vertices;
     uint32_t vertexCount;
-    uint32_t* indices; // owned
+    uint32_t* indices;
     uint32_t indexCount;
 } ExampleMesh;
 
-// Everything the render loop owns, so error paths can tear down in one call
-// (mirrors the RayTraceContext pattern of the ray traced triangle example).
 typedef struct GltfContext {
     ArhiDevice* device;
     ExampleWindow* window;
@@ -69,7 +59,6 @@ static void free_mesh(ExampleMesh* mesh)
     mesh->indexCount = 0;
 }
 
-// Column-major transform (same layout as ArhiMat4): applies M * point.
 static void transform_point(const float matrix[16], float point[3])
 {
     const float x = point[0];
@@ -118,10 +107,6 @@ static bool is_regular_file(const char* path)
     return S_ISREG(info.st_mode);
 }
 
-// Mirrors example_find_shader_directory(): an explicit --model path wins;
-// otherwise the bundled cube is looked up next to the executable, in the
-// current working directory, and finally at the build-time default assets
-// directory (ARHI_DEFAULT_ASSET_DIR, defined by CMake for this example).
 static char* resolve_model_path(const char* requested)
 {
     if (requested != NULL && requested[0] != '\0') {
@@ -134,7 +119,7 @@ static char* resolve_model_path(const char* requested)
         executablePath[linkLength] = '\0';
         char* separator = strrchr(executablePath, '/');
         if (separator != NULL) {
-            *separator = '\0'; // executable directory
+            *separator = '\0';
             char candidate[PATH_MAX + 32];
             snprintf(candidate, sizeof(candidate), "%s/assets/gltf_cube.glb", executablePath);
             if (is_regular_file(candidate)) {
@@ -213,7 +198,6 @@ static bool append_primitive(const cgltf_primitive* prim, const cgltf_node* node
         goto cleanup;
     }
 
-    // COLOR_0 (optional): VEC3/VEC4 matching the vertex count; white otherwise.
     const cgltf_accessor* colorAccessor = cgltf_find_accessor(prim, cgltf_attribute_type_color, 0);
     if (colorAccessor != NULL) {
         if ((colorAccessor->type == cgltf_type_vec3 || colorAccessor->type == cgltf_type_vec4) &&
@@ -236,7 +220,6 @@ static bool append_primitive(const cgltf_primitive* prim, const cgltf_node* node
         }
     }
 
-    // TEXCOORD_0 (optional): VEC2/VEC3 matching the vertex count; (0, 0) otherwise.
     const cgltf_accessor* texcoordAccessor =
         cgltf_find_accessor(prim, cgltf_attribute_type_texcoord, 0);
     if (texcoordAccessor != NULL) {
@@ -260,7 +243,6 @@ static bool append_primitive(const cgltf_primitive* prim, const cgltf_node* node
         }
     }
 
-    // Bake the node's world transform into the positions.
     float world[16];
     memset(world, 0, sizeof(world));
     world[0] = world[5] = world[10] = world[15] = 1.0f;
@@ -268,9 +250,6 @@ static bool append_primitive(const cgltf_primitive* prim, const cgltf_node* node
         cgltf_node_transform_world(node, world);
     }
 
-    // Indices are read as u32 and validated against the vertex count.
-    // Primitives without an index buffer use sequential indices (vertex order
-    // is already triangle order).
     const cgltf_accessor* indexAccessor = prim->indices;
     const size_t indexCount = indexAccessor != NULL ? indexAccessor->count : vertexCount;
     if (indexCount == 0) {
@@ -303,7 +282,6 @@ static bool append_primitive(const cgltf_primitive* prim, const cgltf_node* node
         }
     }
 
-    // Interleave into the merged mesh.
     for (size_t i = 0; i < vertexCount; ++i) {
         ExampleVertex* vertex = &mesh->vertices[baseVertex + i];
         float point[3] = {positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]};
@@ -344,16 +322,12 @@ cleanup:
     free(uvs);
     free(indices);
     if (result == false) {
-        // Roll back any partial write (none happens in practice: the mesh is
-        // only appended to after every read succeeded).
         mesh->vertexCount = (uint32_t)baseVertex;
         mesh->indexCount = (uint32_t)baseIndex;
     }
     return result;
 }
 
-// Merges every triangle primitive of every mesh in the file into one
-// vertex/index pair. Pass 1 bounds the allocation sizes; pass 2 fills them.
 static bool build_mesh(const cgltf_data* model, ExampleMesh* mesh)
 {
     size_t vertexUpper = 0;
@@ -400,16 +374,13 @@ static bool build_mesh(const cgltf_data* model, ExampleMesh* mesh)
                 continue;
             }
             if (!append_primitive(prim, node, mesh)) {
-                return false; // append_primitive already reported the error
+                return false;
             }
         }
     }
     return true;
 }
 
-// Tears down everything in the context, in the same order as the triangle
-// examples. Handles are validity-checked because early-exit paths may not
-// have created all resources yet.
 static void gltf_context_destroy(GltfContext* ctx)
 {
     if (ctx->device != NULL) {
@@ -491,7 +462,6 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    // Load the model before touching the GPU so path/format errors fail fast.
     char* modelPath = resolve_model_path(options.model);
     if (modelPath == NULL) {
         fprintf(stderr, "[example] ERROR: failed to resolve the glTF model path\n");
@@ -737,8 +707,6 @@ int main(int argc, char** argv)
             return 1;
         }
 
-        // Same spin as the triangle examples: rotate around Y over time (with
-        // a fixed X tilt), viewed from +Z, perspective-projected.
         const float aspect = (float)frame.width / (float)frame.height;
         const float angle = options.headless
                                 ? (float)frameCounter * 0.35f * 1.1f
