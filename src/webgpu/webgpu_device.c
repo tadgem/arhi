@@ -589,7 +589,9 @@ static void wgpu_public_begin_render_pass(ArhiCommandEncoder* encoder, const Arh
             desc->depthLoadOp == ARHI_LOAD_OP_CLEAR ? WGPULoadOp_Clear : WGPULoadOp_Load;
         depthAttachment.depthStoreOp =
             desc->depthStoreOp == ARHI_STORE_OP_DISCARD ? WGPUStoreOp_Discard : WGPUStoreOp_Store;
-        depthAttachment.depthClearValue = (double)desc->depthClearValue;
+        // Both arhi and webgpu.h store the depth clear value as float; a
+        // double round-trip here would trip -Wconversion / C4244.
+        depthAttachment.depthClearValue = desc->depthClearValue;
         depthAttachment.depthReadOnly = WGPU_FALSE;
         depthAttachment.stencilLoadOp = WGPULoadOp_Undefined;
         depthAttachment.stencilStoreOp = WGPUStoreOp_Undefined;
@@ -939,6 +941,13 @@ static bool wgpu_create_surface(wgpu_device* device, const ArhiNativeWindow* win
         wayland.display = window->display;
         wayland.surface = window->surface;
         surfaceDesc.nextInChain = &wayland.chain;
+        device->surface = wgpuInstanceCreateSurface(device->instance, &surfaceDesc);
+    } else if (window->type == ARHI_NATIVE_WINDOW_TYPE_WIN32) {
+        // hinstance stays NULL (the documented default); wgpu-native accepts
+        // it and the Vulkan win32 surface only requires a valid HWND.
+        WGPUSurfaceSourceWindowsHWND win32 = WGPU_SURFACE_SOURCE_WINDOWS_HWND_INIT;
+        win32.hwnd = (void*)(uintptr_t)window->window;
+        surfaceDesc.nextInChain = &win32.chain;
         device->surface = wgpuInstanceCreateSurface(device->instance, &surfaceDesc);
     } else {
         ARHI_LOG_ERROR("webgpu", "unsupported native window type on this platform");

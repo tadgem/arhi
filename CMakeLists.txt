@@ -10,10 +10,12 @@ option(ARHI_BUILD_TESTS "Build and register ARHI tests" ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
-find_package(PkgConfig REQUIRED)
 find_package(Vulkan REQUIRED)
 find_package(Threads REQUIRED)
 if(ARHI_BUILD_EXAMPLES)
+  # GLFW (used by the example apps) is discovered via pkg-config, so only
+  # require it when examples are actually being built.
+  find_package(PkgConfig REQUIRED)
   pkg_check_modules(GLFW3 REQUIRED IMPORTED_TARGET glfw3)
 endif()
 

@@ -1,16 +1,27 @@
 
+#if defined(_WIN32) && !defined(VK_USE_PLATFORM_WIN32_KHR)
+// Enable the Win32 Vulkan platform so that <vulkan/vulkan.h> (pulled in via
+// vulkan_device.h) also pulls in <windows.h> and vulkan_win32.h, which
+// provide HWND/HINSTANCE and vkCreateWin32SurfaceKHR.
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#define VK_USE_PLATFORM_WIN32_KHR 1
+#endif
+
 #include "vulkan_device.h"
 
 #include "../common/log.h"
 #include "../common/slots.h"
 #include "../common/strings.h"
 
+#if !defined(_WIN32)
 #include <X11/Xlib.h>
 #include <vulkan/vulkan_wayland.h>
 #include <vulkan/vulkan_xlib.h>
 
 // Xlib defines a None macro that collides with RHI enum values named None.
 #undef None
+#endif
 
 #include <stdlib.h>
 #include <string.h>
@@ -1437,11 +1448,19 @@ static bool create_instance_and_surface(vk_device* device)
 
     if (!device->headless) {
         const char* surfaceExt = NULL;
+#if !defined(_WIN32)
         if (device->window.type == ARHI_NATIVE_WINDOW_TYPE_XLIB) {
             surfaceExt = VK_KHR_XLIB_SURFACE_EXTENSION_NAME;
         } else if (device->window.type == ARHI_NATIVE_WINDOW_TYPE_WAYLAND) {
             surfaceExt = VK_KHR_WAYLAND_SURFACE_EXTENSION_NAME;
-        } else {
+        } else
+#endif
+#if defined(_WIN32)
+        if (device->window.type == ARHI_NATIVE_WINDOW_TYPE_WIN32) {
+            surfaceExt = VK_KHR_WIN32_SURFACE_EXTENSION_NAME;
+        } else
+#endif
+        {
             ARHI_LOG_ERROR("vulkan", "unsupported native window type on this platform");
             return false;
         }
@@ -1498,6 +1517,7 @@ static bool create_instance_and_surface(vk_device* device)
     }
 
     if (!device->headless) {
+#if !defined(_WIN32)
         if (device->window.type == ARHI_NATIVE_WINDOW_TYPE_XLIB) {
             VkXlibSurfaceCreateInfoKHR surfaceInfo;
             memset(&surfaceInfo, 0, sizeof(surfaceInfo));
@@ -1512,7 +1532,19 @@ static bool create_instance_and_surface(vk_device* device)
             surfaceInfo.display = (struct wl_display*)device->window.display;
             surfaceInfo.surface = (struct wl_surface*)device->window.surface;
             result = vkCreateWaylandSurfaceKHR(device->instance, &surfaceInfo, NULL, &device->surface);
-        } else {
+        } else
+#endif
+#if defined(_WIN32)
+        if (device->window.type == ARHI_NATIVE_WINDOW_TYPE_WIN32) {
+            VkWin32SurfaceCreateInfoKHR surfaceInfo;
+            memset(&surfaceInfo, 0, sizeof(surfaceInfo));
+            surfaceInfo.sType = VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR;
+            surfaceInfo.hinstance = GetModuleHandle(NULL);
+            surfaceInfo.hwnd = (HWND)device->window.window;
+            result = vkCreateWin32SurfaceKHR(device->instance, &surfaceInfo, NULL, &device->surface);
+        } else
+#endif
+        {
             return false;
         }
         if (result != VK_SUCCESS) {
@@ -1705,7 +1737,10 @@ static bool create_logical_device(vk_device* device)
         features13.pNext = &features11;
     }
 
-    const char* extensions[4];
+    // Up to 5 entries: swapchain, plus (when ray tracing is enabled)
+    // acceleration structure, ray tracing pipeline, deferred host operations,
+    // and the optional buffer device address extension.
+    const char* extensions[5];
     uint32_t extensionCount = 0;
     if (!device->headless) {
         extensions[extensionCount++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;

@@ -2,6 +2,7 @@
 # implementation (webgpu.h + libwgpu_native).
 
 option(ARHI_BUNDLE_WGPU_NATIVE "Download and bundle the wgpu-native WebGPU implementation" ON)
+option(ARHI_WGPU_STATIC "Link wgpu-native statically when the distribution ships a static archive" ON)
 set(ARHI_WGPU_NATIVE_VERSION "29.0.1.1" CACHE STRING "wgpu-native release version to bundle")
 set(ARHI_WGPU_ROOT "" CACHE PATH "Path to an existing wgpu-native distribution (contains include/webgpu and lib)")
 
@@ -64,7 +65,13 @@ if(ARHI_BUNDLE_WGPU_NATIVE)
   set(_arhi_wgpu_include "${ARHI_WGPU_ROOT}/include")
   set(_arhi_wgpu_lib_dir "${ARHI_WGPU_ROOT}/lib")
   if(CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    set(_arhi_wgpu_lib "${_arhi_wgpu_lib_dir}/wgpu_native.dll")
+    if(ARHI_WGPU_STATIC AND EXISTS "${_arhi_wgpu_lib_dir}/wgpu_native.lib")
+      # Prefer the static Rust archive so the wgpu runtime does not have to
+      # ship as a DLL; the DLL + import library remain the fallback below.
+      set(_arhi_wgpu_lib "${_arhi_wgpu_lib_dir}/wgpu_native.lib")
+    else()
+      set(_arhi_wgpu_lib "${_arhi_wgpu_lib_dir}/wgpu_native.dll")
+    endif()
   elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     set(_arhi_wgpu_lib "${_arhi_wgpu_lib_dir}/libwgpu_native.dylib")
   else()
@@ -79,9 +86,25 @@ if(ARHI_BUNDLE_WGPU_NATIVE)
     endif()
   endif()
   message(STATUS "ARHI: using wgpu-native from ${ARHI_WGPU_ROOT}")
-  if(_arhi_wgpu_lib MATCHES "\\.(so|dylib)$")
+  if(_arhi_wgpu_lib MATCHES "\\.lib$")
+    # Static Rust archive: wgpu-core, naga and Dawn are compiled into the
+    # executable, which must also link the Windows system libraries that
+    # Dawn and the D3D12 backend reference, plus ntdll for the Nt* file and
+    # pipe APIs Rust's std uses inside the archive (rustc passes ntdll when
+    # it links the final binary itself, but a C++ link line must add it).
+    add_library(arhi_wgpu_native STATIC IMPORTED GLOBAL)
+    target_link_libraries(arhi_wgpu_native INTERFACE
+      d3d12 dxgi dwmapi d3dcompiler ws2_32 ntdll)
+  elseif(_arhi_wgpu_lib MATCHES "\\.(so|dylib)$")
     add_library(arhi_wgpu_native SHARED IMPORTED GLOBAL)
     set_target_properties(arhi_wgpu_native PROPERTIES IMPORTED_NO_SONAME TRUE)
+  elseif(CMAKE_SYSTEM_NAME STREQUAL "Windows" AND EXISTS "${_arhi_wgpu_lib_dir}/wgpu_native.dll.lib")
+    # MSVC cannot link a DLL directly (LNK1107): link against the import
+    # library that ships next to it and keep the DLL as the runtime location
+    # so CMake copies it next to the executables.
+    add_library(arhi_wgpu_native SHARED IMPORTED GLOBAL)
+    set_target_properties(arhi_wgpu_native PROPERTIES
+      IMPORTED_IMPLIB "${_arhi_wgpu_lib_dir}/wgpu_native.dll.lib")
   else()
     add_library(arhi_wgpu_native UNKNOWN IMPORTED GLOBAL)
   endif()

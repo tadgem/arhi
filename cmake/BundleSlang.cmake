@@ -9,8 +9,15 @@ option(ARHI_BUNDLE_SLANG "Download and bundle the Slang shader compiler" ON)
 set(ARHI_SLANG_VERSION "2026.24.1" CACHE STRING "Slang release version to bundle")
 set(ARHI_SLANG_ROOT "" CACHE PATH "Path to an existing Slang distribution (contains bin/slangc)")
 
-if(ARHI_SLANG_ROOT AND EXISTS "${ARHI_SLANG_ROOT}/bin/slangc")
-  set(ARHI_SLANGC "${ARHI_SLANG_ROOT}/bin/slangc")
+# The compiler executable carries a .exe suffix in Windows distributions.
+if(WIN32)
+  set(_arhi_slang_exe "slangc.exe")
+else()
+  set(_arhi_slang_exe "slangc")
+endif()
+
+if(ARHI_SLANG_ROOT AND EXISTS "${ARHI_SLANG_ROOT}/bin/${_arhi_slang_exe}")
+  set(ARHI_SLANGC "${ARHI_SLANG_ROOT}/bin/${_arhi_slang_exe}")
   message(STATUS "ARHI: using Slang compiler at ${ARHI_SLANGC}")
 elseif(ARHI_BUNDLE_SLANG)
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
@@ -40,7 +47,7 @@ elseif(ARHI_BUNDLE_SLANG)
   set(_arhi_slang_url
     "https://github.com/shader-slang/slang/releases/download/v${ARHI_SLANG_VERSION}/${_arhi_slang_archive_name}")
   set(_arhi_slang_dir "${CMAKE_BINARY_DIR}/_deps/slang-${ARHI_SLANG_VERSION}")
-  set(_arhi_slangc "${_arhi_slang_dir}/bin/slangc")
+  set(_arhi_slangc "${_arhi_slang_dir}/bin/${_arhi_slang_exe}")
 
   if(NOT EXISTS "${_arhi_slangc}")
     set(_arhi_slang_archive "${CMAKE_BINARY_DIR}/_deps/${_arhi_slang_archive_name}")
@@ -96,7 +103,9 @@ endif()
 if(APPLE)
   set(_arhi_slang_lib_candidates "${ARHI_SLANG_LIB_DIR}/libslang.dylib")
 elseif(WIN32)
-  set(_arhi_slang_lib_candidates "${ARHI_SLANG_LIB_DIR}/slang.dll")
+  # Windows distributions ship the import library in lib/ and keep the
+  # runtime DLLs (slang.dll and its dependencies) in bin/ next to slangc.
+  set(_arhi_slang_lib_candidates "${ARHI_SLANG_LIB_DIR}/slang.lib")
 else()
   set(_arhi_slang_lib_candidates
     "${ARHI_SLANG_LIB_DIR}/libslang.so"
@@ -113,11 +122,26 @@ if(_arhi_slang_library STREQUAL "")
   message(FATAL_ERROR "ARHI: could not find the Slang runtime library under ${ARHI_SLANG_LIB_DIR}")
 endif()
 get_filename_component(ARHI_SLANG_RUNTIME_DIR "${_arhi_slang_library}" DIRECTORY)
+if(WIN32)
+  set(ARHI_SLANG_RUNTIME_DIR "${_arhi_slang_prefix}/bin")
+endif()
 set(ARHI_SLANG_LIBRARY "${_arhi_slang_library}" CACHE FILEPATH "Slang runtime compiler library" FORCE)
+# Expose the runtime directory through the cache so executables outside this
+# directory scope (e.g. the parent project's game target) can stage the
+# Windows DLLs next to themselves.
+set(ARHI_SLANG_RUNTIME_DIR "${ARHI_SLANG_RUNTIME_DIR}" CACHE PATH "Directory holding the Slang runtime DLLs" FORCE)
 
 add_library(arhi_slang SHARED IMPORTED GLOBAL)
-set_target_properties(arhi_slang PROPERTIES
-  IMPORTED_LOCATION "${ARHI_SLANG_LIBRARY}"
-  INTERFACE_INCLUDE_DIRECTORIES "${ARHI_SLANG_INCLUDE_DIR}"
-  INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${ARHI_SLANG_INCLUDE_DIR}")
+if(WIN32)
+  set_target_properties(arhi_slang PROPERTIES
+    IMPORTED_IMPLIB "${ARHI_SLANG_LIBRARY}"
+    IMPORTED_LOCATION "${_arhi_slang_prefix}/bin/slang.dll"
+    INTERFACE_INCLUDE_DIRECTORIES "${ARHI_SLANG_INCLUDE_DIR}"
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${ARHI_SLANG_INCLUDE_DIR}")
+else()
+  set_target_properties(arhi_slang PROPERTIES
+    IMPORTED_LOCATION "${ARHI_SLANG_LIBRARY}"
+    INTERFACE_INCLUDE_DIRECTORIES "${ARHI_SLANG_INCLUDE_DIR}"
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${ARHI_SLANG_INCLUDE_DIR}")
+endif()
 message(STATUS "ARHI: using Slang runtime library at ${ARHI_SLANG_LIBRARY}")
