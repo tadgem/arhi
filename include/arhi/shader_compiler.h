@@ -1,14 +1,11 @@
-#pragma once
+#ifndef ARHI_SHADER_COMPILER_H
+#define ARHI_SHADER_COMPILER_H
 
 #include "arhi/types.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 // ---------------------------------------------------------------------------
 // Shader compile results
@@ -34,9 +31,9 @@ void arhi_shader_compile_result_free(ArhiShaderCompileResult* result);
 // creates a session for the requested output format, loads the shader source,
 // links the entry point, and emits SPIR-V or WGSL bytecode/source.
 //
-// The bundled Slang SDK exposes a C++-only header, so this translation unit
-// drives the SDK's COM-style interfaces through the ABI mirror in
-// src/slang/slang_c.h (vtable slots and descriptor layouts are pinned there
+// The bundled Slang SDK does not expose a directly usable C header, so this
+// translation unit drives the SDK's COM-style interfaces through the ABI
+// mirror in src/slang/slang_c.h (vtable slots and descriptor layouts are pinned there
 // with static assertions against the bundled Slang version).
 // ---------------------------------------------------------------------------
 
@@ -63,6 +60,4 @@ ArhiShaderCompileResult arhi_slang_compiler_compile_file(ArhiSlangCompiler* comp
                                                          const char* entryPoint,
                                                          ArhiShaderFormat format);
 
-#ifdef __cplusplus
-}
-#endif
+#endif /* ARHI_SHADER_COMPILER_H */

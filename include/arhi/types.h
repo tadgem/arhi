@@ -1,12 +1,9 @@
-#pragma once
+#ifndef ARHI_TYPES_H
+#define ARHI_TYPES_H
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 // ---------------------------------------------------------------------------
 // Backends
@@ -211,6 +208,4 @@ typedef struct ArhiAllocationStats {
     uint64_t blockCount;
 } ArhiAllocationStats;
 
-#ifdef __cplusplus
-}
-#endif
+#endif /* ARHI_TYPES_H */

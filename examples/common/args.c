@@ -1,5 +1,5 @@
 // Command-line parsing for the example applications; mirrors
-// arhi_example::parseOptions from the former C++ implementation, including
+// arhi_example::parseOptions from the earlier implementation, including
 // the exact messages.
 
 #include "args.h"

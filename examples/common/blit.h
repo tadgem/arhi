@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_COMMON_BLIT_H
+#define ARHI_COMMON_BLIT_H
 
 #include "arhi/arhi.h"
 
@@ -8,7 +9,7 @@
 
 // Owns the fullscreen-triangle pipeline that copies a sampled texture to the
 // current frame's main framebuffer (mirrors arhi_example::BlitPipeline from
-// the former C++ implementation).
+// the earlier implementation).
 typedef struct ExampleBlitPipeline ExampleBlitPipeline;
 
 // Creates the pipeline from the runtime shader library. Returns NULL only on
@@ -25,3 +26,5 @@ void example_blit_pipeline_draw(ExampleBlitPipeline* pipeline, ArhiCommandEncode
 // new texture view can reuse the same handle, and the cached bind group would
 // otherwise keep referencing the destroyed image view.
 void example_blit_pipeline_reset(ExampleBlitPipeline* pipeline);
+
+#endif /* ARHI_COMMON_BLIT_H */

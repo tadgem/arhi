@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_WEBGPU_ALLOCATOR_H
+#define ARHI_WEBGPU_ALLOCATOR_H
 
 #include "arhi/allocator.h"
 
@@ -26,3 +27,5 @@ void wgpu_allocator_free_allocation(wgpu_allocator* allocator, uint64_t accounte
 // Accounts upload traffic.
 void wgpu_allocator_record_upload(wgpu_allocator* allocator, uint64_t bytes);
 uint64_t wgpu_allocator_uploaded_bytes(const wgpu_allocator* allocator);
+
+#endif /* ARHI_WEBGPU_ALLOCATOR_H */

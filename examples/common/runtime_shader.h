@@ -1,11 +1,12 @@
-#pragma once
+#ifndef ARHI_COMMON_RUNTIME_SHADER_H
+#define ARHI_COMMON_RUNTIME_SHADER_H
 
 #include "arhi/arhi.h"
 
 // Example-side helper that locates the shaders directory, compiles Slang
 // shaders at runtime for the active backend's language, and uploads them to
 // the RHI as shader modules (mirrors arhi_example::RuntimeShaderLibrary from
-// the former C++ implementation).
+// the earlier implementation).
 
 // Locates the shaders directory: the ARHI_SHADER_DIR environment variable,
 // then <executable dir>/shaders, then <cwd>/shaders, then the build-time
@@ -27,3 +28,5 @@ ArhiShaderModule example_runtime_shader_create_module(ExampleRuntimeShaderLibrar
                                                       const char* entryPoint,
                                                       uint32_t stage,
                                                       const char* label);
+
+#endif /* ARHI_COMMON_RUNTIME_SHADER_H */

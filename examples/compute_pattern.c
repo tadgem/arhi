@@ -1,6 +1,6 @@
-// Compute pattern example; mirrors examples/compute_pattern.cpp from the
-// former C++ implementation (the destroyOutput/createOutput lambdas become
+// Compute pattern example (the destroyOutput/createOutput lambdas become
 // plain functions over a context struct).
+
 
 #include "args.h"
 #include "blit.h"
@@ -19,7 +19,7 @@ typedef struct ComputeUniforms {
 } ComputeUniforms;
 
 // State shared by the output-texture create/destroy helpers (mirrors the
-// variables captured by the C++ lambdas).
+// variables captured by the callbacks).
 typedef struct ComputeContext {
     ArhiDevice* device;
     ArhiBindGroupLayout bindGroupLayout;

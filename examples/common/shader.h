@@ -1,9 +1,10 @@
-#pragma once
+#ifndef ARHI_COMMON_SHADER_H
+#define ARHI_COMMON_SHADER_H
 
 #include "arhi/math.h"
 
 // Packs a column-major ArhiMat4 into 16 row-major floats (mirrors
-// arhi_example::packMat4Rows from the former C++ implementation).
+// arhi_example::packMat4Rows from the earlier implementation).
 static inline void example_pack_mat4_rows(const ArhiMat4* matrix, float* outRows)
 {
     for (uint32_t row = 0; row < 4; ++row) {
@@ -12,3 +13,5 @@ static inline void example_pack_mat4_rows(const ArhiMat4* matrix, float* outRows
         }
     }
 }
+
+#endif /* ARHI_COMMON_SHADER_H */

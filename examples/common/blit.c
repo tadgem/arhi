@@ -1,5 +1,5 @@
 // Fullscreen-triangle blit pipeline; mirrors arhi_example::BlitPipeline from
-// the former C++ implementation.
+// the earlier implementation.
 
 #include "blit.h"
 

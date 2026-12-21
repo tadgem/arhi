@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_DEVICE_H
+#define ARHI_DEVICE_H
 
 #include "arhi/allocator.h"
 #include "arhi/math.h"
@@ -7,10 +8,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 // ---------------------------------------------------------------------------
 // Resource handles
@@ -649,6 +646,4 @@ static inline bool arhi_device_readback_frame(ArhiDevice* device, uint8_t* pixel
     return device->vtable->readback_frame(device, pixels, capacity);
 }
 
-#ifdef __cplusplus
-}
-#endif
+#endif /* ARHI_DEVICE_H */

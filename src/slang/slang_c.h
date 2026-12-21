@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_SLANG_C_H
+#define ARHI_SLANG_C_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -7,8 +8,8 @@
 // ---------------------------------------------------------------------------
 // Slang C ABI bridge
 //
-// The bundled Slang SDK header (slang.h) is C++-only: its API is a set of
-// COM-style interfaces plus C++-typed descriptors. The interfaces are
+// The bundled Slang SDK header (slang.h) is a set of COM-style interfaces plus
+// typed descriptors. The interfaces are
 // explicitly documented as COM-compatible, so this file mirrors the exact ABI
 // pieces ARHI's runtime shader compiler uses:
 //
@@ -20,7 +21,7 @@
 // future SDK update changes any mirrored layout. Single-inheritance chains
 // (ISlangUnknown -> IComponentType -> IModule/IEntryPoint) keep every
 // interface object's vtable pointer at offset 0, so interface pointers are
-// interconvertible exactly like C++ upcasts.
+// interconvertible through the same base/derived pointer adjustment.
 // ---------------------------------------------------------------------------
 
 typedef int32_t slang_result_t;
@@ -219,8 +220,10 @@ static inline slang_result_t slang_module_find_entry_point_by_name(slang_module*
 }
 
 // ---------------------------------------------------------------------------
-// Exported C-linkage SDK entry points (declared in slang.h behind C++ guards)
+// Exported C-linkage SDK entry points (declared in slang.h behind language-linkage guards)
 // ---------------------------------------------------------------------------
 
 slang_result_t slang_createGlobalSession2(const slang_global_session_desc* desc,
                                           slang_global_session** outGlobalSession);
+
+#endif /* ARHI_SLANG_C_H */

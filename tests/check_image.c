@@ -1,6 +1,6 @@
-// Image coverage check for the render tests; mirrors tests/check_image.cpp
-// from the former C++ implementation (std::ifstream/std::vector/std::string
-// replaced with stdio + malloc + fixed-size token buffers).
+// Image coverage check for the render tests (stdio + malloc + fixed-size
+// token buffers).
+
 
 #include <ctype.h>
 #include <stdbool.h>

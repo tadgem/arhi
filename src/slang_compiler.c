@@ -1,9 +1,9 @@
 // In-process Slang shader compiler (plain C).
 //
-// Mirrors the former C++ implementation exactly: the Slang SDK's COM-style
+// Mirrors the earlier implementation exactly: the Slang SDK's COM-style
 // interfaces are driven through the ABI mirror in slang/slang_c.h, and every
 // diagnostic/error string, release order and bytecode post-processing step
-// matches the C++ behavior byte-for-byte.
+// matches the earlier behavior byte-for-byte.
 
 #include "arhi/shader_compiler.h"
 
@@ -37,7 +37,7 @@ void arhi_shader_compile_result_free(ArhiShaderCompileResult* result)
 // ---------------------------------------------------------------------------
 
 // Appends a Slang diagnostics blob to the owned result string, mirroring the
-// C++ appendDiagnostics: when the output is non-empty the blob is separated
+// appendDiagnostics: when the output is non-empty the blob is separated
 // by a newline, and the blob is always released afterwards.
 static void append_diagnostics(char** output, slang_blob** diagnostics)
 {
@@ -64,7 +64,7 @@ static void append_diagnostics(char** output, slang_blob** diagnostics)
     }
 }
 
-// Joins two owned diagnostic fragments the way std::string += does in C++:
+// Joins two owned diagnostic fragments with an append operation:
 // a newline is inserted between them when the first fragment is non-empty.
 static char* concat_diagnostics(const char* existing, const char* extra)
 {
@@ -106,7 +106,7 @@ static ArhiShaderCompileResult compile_source_impl(ArhiSlangCompiler* compiler,
 
     slang_target_desc target;
     memset(&target, 0, sizeof(target));
-    // Same values the C++ TargetDesc{} default member initializers produce.
+    // Same values the TargetDesc defaults produce.
     target.structure_size = sizeof(target);
     target.flags = SLANG_C_TARGET_FLAGS_DEFAULT;
     if (format == ARHI_SHADER_FORMAT_SPIRV) {
@@ -146,7 +146,7 @@ static ArhiShaderCompileResult compile_source_impl(ArhiSlangCompiler* compiler,
 
     slang_session_desc sessionDesc;
     memset(&sessionDesc, 0, sizeof(sessionDesc));
-    // Same values the C++ SessionDesc{} default member initializers produce.
+    // Same values the SessionDesc defaults produce.
     sessionDesc.structure_size = sizeof(sessionDesc);
     sessionDesc.targets = &target;
     sessionDesc.target_count = 1;
@@ -250,7 +250,7 @@ static ArhiShaderCompileResult compile_source_impl(ArhiSlangCompiler* compiler,
     }
 
 cleanup:
-    // Release order mirrors the C++ implementation exactly.
+    // Release order mirrors the earlier implementation exactly.
     if (code != NULL) {
         slang_release(code);
     }
@@ -284,7 +284,7 @@ ArhiSlangCompiler* arhi_slang_compiler_create(void)
         return NULL;
     }
 
-    // Mirrors the C++ slang::createGlobalSession() default descriptor:
+    // Mirrors the slang::createGlobalSession() default descriptor:
     // structureSize/apiVersion/minLanguageVersion come from the NSDMI values.
     slang_global_session_desc desc;
     memset(&desc, 0, sizeof(desc));
@@ -404,7 +404,7 @@ ArhiShaderCompileResult arhi_slang_compiler_compile_file(ArhiSlangCompiler* comp
     }
     source[len] = '\0';
 
-    // Derive moduleName / parentPath exactly like the C++ std::string version.
+    // Derive moduleName / parentPath like the earlier string version.
     char* moduleName = arhi_dup_string(path);
     char* parentPath = NULL;
     const char* lastSlash = NULL;

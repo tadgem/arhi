@@ -1,5 +1,5 @@
 // Backend selection for arhi_device_create(); mirrors Device::create() from
-// the former C++ implementation, including the log messages.
+// the earlier implementation, including the log messages.
 
 #include "arhi/device.h"
 

@@ -1,14 +1,11 @@
-#pragma once
+#ifndef ARHI_MATH_H
+#define ARHI_MATH_H
 
 #include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 #define ARHI_PI 3.14159265358979323846f
 
@@ -249,6 +246,4 @@ static inline ArhiMat4 arhi_mat4_inverse(ArhiMat4 mat)
     return result;
 }
 
-#ifdef __cplusplus
-}
-#endif
+#endif /* ARHI_MATH_H */

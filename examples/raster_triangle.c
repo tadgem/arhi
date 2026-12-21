@@ -1,5 +1,5 @@
-// Raster triangle example; mirrors examples/raster_triangle.cpp from the
-// former C++ implementation.
+// Raster triangle example.
+
 
 #include "args.h"
 #include "pattern_texture.h"
@@ -294,7 +294,7 @@ int main(int argc, char** argv)
         if (!arhi_device_is_headless(device)) {
             fprintf(stderr, "[example] ERROR: --screenshot requires --headless\n");
         } else {
-            // Mirrors the C++ version: a failed readback leaves an empty
+            // Mirrors the earlier version: a failed readback leaves an empty
             // pixel buffer, which writePpm rejects with its own message.
             const size_t pixelBytes = (size_t)lastWidth * lastHeight * 4;
             uint8_t* pixels = malloc(pixelBytes);

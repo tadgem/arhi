@@ -1,11 +1,11 @@
 // Vulkan device backend; mirrors vk::VulkanDevice and vk::VulkanCommandEncoder
-// from the former C++ implementation line-for-line (same log messages, same
+// from the earlier implementation line-for-line (same log messages, same
 // control flow, same Vulkan call sequences).
 //
 // Differences forced by the language conversion:
 // - std::function capture lambdas become (record function, context) pairs.
 // - std::vector/std::string members become dynamic arrays / owned C strings.
-// - Descriptor `label` fields are dropped: the C++ code stored them
+// - Descriptor `label` fields are dropped: the earlier code stored them
 //   write-only (never read back).
 
 #include "vulkan_device.h"
@@ -228,14 +228,14 @@ typedef struct vk_command_encoder {
     VkCommandBuffer commandBuffer;
     VkPipelineBindPoint currentBindPoint;
     VkPipelineLayout currentPipelineLayout;
-    vk_pipeline_slot* currentPipelineSlot; // stored for parity with the C++ encoder
+    vk_pipeline_slot* currentPipelineSlot; // stored for parity with the encoder
     ArhiBindGroup boundBindGroups[4];
     bool renderPassActive;
     bool computePassActive;
-    uint32_t renderTargetTexture; // stored for parity with the C++ encoder
+    uint32_t renderTargetTexture; // stored for parity with the encoder
 } vk_command_encoder;
 
-// Immediate-submit record contexts (replace the C++ capture lambdas).
+// Immediate-submit record contexts (replace the earlier capture callbacks).
 typedef struct vk_buffer_copy_context {
     vk_device* device;
     VkBuffer staging;
@@ -877,7 +877,7 @@ static VkDeviceAddress acceleration_structure_address(vk_device* device, uint32_
 }
 
 // ---------------------------------------------------------------------------
-// Immediate submissions (replace the C++ std::function capture lambdas)
+// Immediate submissions (replace the earlier capture callbacks)
 // ---------------------------------------------------------------------------
 
 static void submit_immediate(vk_device* device, vk_immediate_record_fn record, void* context)
@@ -2661,7 +2661,7 @@ static ArhiShaderModule vk_create_shader_module(vk_device* device, const ArhiSha
         ARHI_LOG_ERROR("vulkan", "createShaderModule: SPIR-V bytecode size must be non-zero and 4-byte aligned");
         return ARHI_HANDLE_INVALID;
     }
-    // Copy into a suitably aligned uint32_t buffer (mirrors the C++ vector copy).
+    // Copy into a suitably aligned uint32_t buffer (mirrors the earlier vector copy).
     uint32_t* words = malloc(desc->bytecodeSize);
     if (words == NULL) {
         ARHI_LOG_ERROR("vulkan", "createShaderModule: out of memory");
@@ -4366,7 +4366,7 @@ static bool vk_is_headless(ArhiDevice* device)
     return ((vk_device*)device)->headless;
 }
 
-// Mirrors the C++ destructor: wait, tear down swapchain/command/resources,
+// Mirrors the destructor: wait, tear down swapchain/command/resources,
 // destroy the Vulkan objects, then free owned C storage.
 static void vk_device_release(ArhiDevice* device)
 {
@@ -4658,7 +4658,7 @@ ArhiDevice* vk_device_create(const ArhiDeviceDesc* desc)
     }
     device->base.vtable = &vk_device_vtable;
     if (!vk_device_initialize(device, desc)) {
-        // Mirrors the C++ object's destructor running on a partially
+        // Mirrors the object destructor running on a partially
         // initialized object: release whatever was created, then report
         // failure (the caller logs the backend-level message).
         vk_device_release((ArhiDevice*)device);

@@ -1,5 +1,5 @@
 // Suballocating VkDeviceMemory allocator; mirrors vk::VulkanAllocator from
-// the former C++ implementation line-for-line.
+// the earlier implementation line-for-line.
 
 #include "vulkan_allocator.h"
 

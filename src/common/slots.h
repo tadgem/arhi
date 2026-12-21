@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_SLOTS_H
+#define ARHI_SLOTS_H
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -35,3 +36,5 @@ bool arhi_slot_array_reserve(ArhiSlotArray* array, size_t elemSize, uint32_t min
 // Acquires a slot: revives the first dead slot (zeroed first) or appends a new
 // zeroed slot. Returns the 1-based id, or 0 when the array could not grow.
 uint32_t arhi_slot_array_acquire(ArhiSlotArray* array, size_t elemSize);
+
+#endif /* ARHI_SLOTS_H */

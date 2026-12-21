@@ -1,10 +1,7 @@
-#pragma once
+#ifndef ARHI_ALLOCATOR_H
+#define ARHI_ALLOCATOR_H
 
 #include "arhi/types.h"
-
-#ifdef __cplusplus
-extern "C" {
-#endif
 
 // Built-in GPU allocator interface. Every backend owns an allocator and routes
 // buffer/texture allocations through it.
@@ -52,6 +49,4 @@ static inline void arhi_allocator_set_block_size(ArhiAllocator* allocator, uint6
     allocator->vtable->set_block_size(allocator, bytes);
 }
 
-#ifdef __cplusplus
-}
-#endif
+#endif /* ARHI_ALLOCATOR_H */

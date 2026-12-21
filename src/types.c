@@ -1,5 +1,5 @@
 // Implementations of the free functions declared in arhi/types.h (they were
-// inline functions in the former C++ header).
+// inline functions in the earlier header).
 
 #include "arhi/types.h"
 

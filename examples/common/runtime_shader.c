@@ -1,6 +1,6 @@
 // Example-side runtime Slang shader compilation; mirrors
 // arhi_example::RuntimeShaderLibrary and findShaderDirectory() from the
-// former C++ implementation (std::filesystem replaced with POSIX calls).
+// earlier implementation (std::filesystem replaced with POSIX calls).
 
 #define _POSIX_C_SOURCE 200809L
 

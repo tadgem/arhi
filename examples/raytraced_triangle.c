@@ -1,6 +1,6 @@
-// Ray traced triangle example; mirrors examples/raytraced_triangle.cpp from
-// the former C++ implementation (the destroyOutput/createOutput lambdas
+// Ray traced triangle example (the destroyOutput/createOutput lambdas
 // become plain functions over a context struct).
+
 
 #include "args.h"
 #include "blit.h"
@@ -21,7 +21,7 @@ typedef struct ExampleVertex {
 } ExampleVertex;
 
 // State shared by the output-texture create/destroy helpers (mirrors the
-// variables captured by the C++ lambdas).
+// variables captured by the callbacks).
 typedef struct RayTraceContext {
     ArhiDevice* device;
     ArhiBindGroupLayout bindGroupLayout;

@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_VULKAN_ALLOCATOR_H
+#define ARHI_VULKAN_ALLOCATOR_H
 
 #include "arhi/allocator.h"
 
@@ -41,7 +42,7 @@ vk_allocator* vk_allocator_create(VkDevice device, VkPhysicalDevice physicalDevi
 void vk_allocator_destroy(vk_allocator* allocator);
 
 // Carves an allocation out of the suballocator. preferredProperties/deviceAddress
-// may be 0/false to use the defaults; see the former C++ signature.
+// may be 0/false to use the defaults; see the earlier signature.
 vk_allocation vk_allocator_allocate(vk_allocator* allocator, const VkMemoryRequirements* requirements,
                                     VkMemoryPropertyFlags requiredProperties,
                                     VkMemoryPropertyFlags preferredProperties,
@@ -59,3 +60,5 @@ void* vk_allocator_map(vk_allocator* allocator, vk_allocation allocation);
 
 // True when the allocation's block is mapped.
 bool vk_allocator_is_mapped(vk_allocator* allocator, vk_allocation allocation);
+
+#endif /* ARHI_VULKAN_ALLOCATOR_H */

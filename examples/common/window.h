@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_COMMON_WINDOW_H
+#define ARHI_COMMON_WINDOW_H
 
 #include "arhi/arhi.h"
 
@@ -6,7 +7,7 @@
 #include <stdint.h>
 
 // GLFW-backed window used by the example applications (mirrors
-// arhi_example::Window from the former C++ implementation).
+// arhi_example::Window from the earlier implementation).
 typedef struct ExampleWindow ExampleWindow;
 
 // Creates and shows the window. Returns NULL (after logging the reason) when
@@ -27,3 +28,5 @@ double example_window_time_seconds(ExampleWindow* window);
 // (after logging the reason) when the pixel data or the file is unusable.
 bool example_write_ppm(const char* path, uint32_t width, uint32_t height,
                        const uint8_t* rgbaPixels, size_t pixelCount);
+
+#endif /* ARHI_COMMON_WINDOW_H */

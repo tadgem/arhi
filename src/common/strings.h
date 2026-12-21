@@ -1,4 +1,5 @@
-#pragma once
+#ifndef ARHI_STRINGS_H
+#define ARHI_STRINGS_H
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -51,3 +52,5 @@ static inline char* arhi_format(const char* format, ...)
     }
     return out;
 }
+
+#endif /* ARHI_STRINGS_H */

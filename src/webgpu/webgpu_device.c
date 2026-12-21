@@ -1,5 +1,5 @@
 // WebGPU device backend; mirrors wgpu::WebGpuDevice and
-// wgpu::WebGpuCommandEncoder from the former C++ implementation line-for-line
+// wgpu::WebGpuCommandEncoder from the earlier implementation line-for-line
 // (same log messages, same control flow, same wgpu call sequences).
 //
 // Differences forced by the language conversion:
@@ -1788,7 +1788,7 @@ static ArhiPipeline wgpu_create_render_pipeline(wgpu_device* device, const ArhiR
     }
 
     // One flat attribute array shared by all vertex buffer layouts
-    // (mirrors the C++ vector-of-vectors).
+    // (mirrors the earlier vector-of-vectors).
     uint32_t attributeTotal = 0;
     for (uint32_t i = 0; i < desc->vertexBufferCount; ++i) {
         attributeTotal += desc->vertexBuffers[i].attributeCount;
@@ -2566,7 +2566,7 @@ static bool wgpu_is_headless(ArhiDevice* device)
     return ((wgpu_device*)device)->headless;
 }
 
-// Mirrors the C++ destructor: wait, release any in-flight surface frame, tear
+// Mirrors the destructor: wait, release any in-flight surface frame, tear
 // down the headless target and all resources, release the wgpu objects, then
 // free owned C storage.
 static void wgpu_device_release(ArhiDevice* device)
@@ -2857,7 +2857,7 @@ ArhiDevice* wgpu_device_create(const ArhiDeviceDesc* desc)
     }
     device->base.vtable = &wgpu_device_vtable;
     if (!wgpu_device_initialize(device, desc)) {
-        // Mirrors the C++ object's destructor running on a partially
+        // Mirrors the object destructor running on a partially
         // initialized object: release whatever was created, then report
         // failure (the caller logs the backend-level message).
         wgpu_device_release((ArhiDevice*)device);
